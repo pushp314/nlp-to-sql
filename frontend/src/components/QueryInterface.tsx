@@ -1,0 +1,129 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { useAppContext } from '../context/AppContext';
+import { ConnectionForm } from './ConnectionForm';
+import { NaturalLanguageInput } from './NaturalLanguageInput';
+import { SqlOutput } from './SqlOutput';
+import { ResultsTable } from './ResultsTable';
+import { OrmDisplay } from './OrmDisplay';
+import { DiagramDisplay } from './DiagramDisplay';
+import { QueryHistory } from './QueryHistory';
+import { DatabaseSelector } from './DatabaseSelector';
+import { DatabaseManager } from './DatabaseManager';
+
+export const QueryInterface: React.FC = () => {
+  const { 
+    activeTab, 
+    activeConnection, 
+    setConnections,
+    sqlResult,
+    ormCode,
+    erDiagram,
+    isLoading
+  } = useAppContext();
+  
+  const [showConnectionForm, setShowConnectionForm] = useState(false);
+  
+  // Fetch connections on initial load
+  useEffect(() => {
+    const fetchConnections = async () => {
+      try {
+        const response = await axios.get('http://localhost:8000/api/connections/');
+        setConnections(response.data);
+      } catch (error) {
+        console.error('Error fetching connections:', error);
+      }
+    };
+    
+    fetchConnections();
+  }, [setConnections]);
+  
+  return (
+    <div className="space-y-6">
+      {/* Database connection controls */}
+      <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+        <div className="flex justify-between items-center mb-4">
+          <h2 className="text-lg font-medium text-gray-900">Database Connection</h2>
+          <button
+            onClick={() => setShowConnectionForm(!showConnectionForm)}
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+          >
+            {showConnectionForm ? 'Cancel' : 'Add Connection'}
+          </button>
+        </div>
+        
+        {showConnectionForm ? (
+          <ConnectionForm onComplete={() => setShowConnectionForm(false)} />
+        ) : (
+          <DatabaseSelector />
+        )}
+      </div>
+      
+      {/* Main content based on active tab */}
+      {activeTab === 'query' && (
+        <div className="space-y-6">
+          {/* Natural language input */}
+          <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+            <h2 className="text-lg font-medium text-gray-900 mb-4">Natural Language Query</h2>
+            <NaturalLanguageInput />
+          </div>
+          
+          {/* SQL output */}
+          {sqlResult && (
+            <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+              <h2 className="text-lg font-medium text-gray-900 mb-4">SQL Query</h2>
+              <SqlOutput />
+            </div>
+          )}
+          
+          {/* Query results */}
+          <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+            <h2 className="text-lg font-medium text-gray-900 mb-4">Results</h2>
+            {isLoading ? (
+              <div className="flex justify-center items-center p-8">
+                <div className="animate-spin rounded-full h-8 w-8 border-t-2 border-b-2 border-blue-500"></div>
+              </div>
+            ) : (
+              <ResultsTable />
+            )}
+          </div>
+          
+          {/* Query history */}
+          <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+            <h2 className="text-lg font-medium text-gray-900 mb-4">Query History</h2>
+            <QueryHistory />
+          </div>
+        </div>
+      )}
+      
+      {activeTab === 'manage' && (
+        <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+          <h2 className="text-lg font-medium text-gray-900 mb-4">Database Manager</h2>
+          <DatabaseManager />
+        </div>
+      )}
+      
+      {activeTab === 'orm' && (
+        <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+          <h2 className="text-lg font-medium text-gray-900 mb-4">Generated ORM Models</h2>
+          {activeConnection ? (
+            <OrmDisplay />
+          ) : (
+            <p className="text-gray-500">Connect to a database to generate ORM models.</p>
+          )}
+        </div>
+      )}
+      
+      {activeTab === 'diagram' && (
+        <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+          <h2 className="text-lg font-medium text-gray-900 mb-4">ER Diagram</h2>
+          {activeConnection ? (
+            <DiagramDisplay />
+          ) : (
+            <p className="text-gray-500">Connect to a database to generate an ER diagram.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

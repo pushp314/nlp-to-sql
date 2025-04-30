@@ -1,0 +1,12 @@
+Django
+djangorestframework
+django-cors-headers
+mysqlclient
+sqlparse
+nltk
+transformers
+python-dotenv
+mysql-connector-python
+scikit-learn
+numpy
+pandas
