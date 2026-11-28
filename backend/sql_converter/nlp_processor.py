@@ -360,7 +360,6 @@ class NLToSQLPipeline:
                 ddl_context=ddl_context,
                 dialect=db_type,
                 model=chosen_model,
-                demonstrations=None,
             )
             sketch_calls += 1
             total_prompt_tokens += int(sketch_out.get("prompt_tokens", estimate_tokens(ddl_context + nl_query)))
@@ -393,13 +392,15 @@ class NLToSQLPipeline:
         # Stage 3: Final SQL generation with retrieved demonstrations (or zero-shot)
         attempt_trace: List[Dict[str, Any]] = []
         if (sketch_calls + generation_calls + repair_calls) < max_model_calls:
-            llm_out = self.llm_client.generate_sql(
-                nl_query=nl_query,
-                ddl_context=ddl_context,
-                dialect=db_type,
-                model=chosen_model,
-                demonstrations=selected_demos if selected_demos else None,
-            )
+            gen_kwargs: Dict[str, Any] = {
+                "nl_query": nl_query,
+                "ddl_context": ddl_context,
+                "dialect": db_type,
+                "model": chosen_model,
+            }
+            if selected_demos:
+                gen_kwargs["demonstrations"] = selected_demos
+            llm_out = self.llm_client.generate_sql(**gen_kwargs)
             generation_calls += 1
             total_prompt_tokens += int(llm_out.get("prompt_tokens", estimate_tokens(ddl_context + nl_query)))
             candidate_sql = llm_out["sql"]
@@ -464,15 +465,17 @@ class NLToSQLPipeline:
 
             repair_calls += 1
             feedback_msg = f"[{err_cat}] {diag_err or 'Result failed reward threshold check.'}"
-            repaired_out = self.llm_client.repair_sql(
-                nl_query=nl_query,
-                failed_sql=candidate_sql,
-                error_message=feedback_msg,
-                ddl_context=ddl_context,
-                dialect=db_type,
-                model=chosen_model,
-                demonstrations=selected_demos if selected_demos else None,
-            )
+            repair_kwargs: Dict[str, Any] = {
+                "nl_query": nl_query,
+                "failed_sql": candidate_sql,
+                "error_message": feedback_msg,
+                "ddl_context": ddl_context,
+                "dialect": db_type,
+                "model": chosen_model,
+            }
+            if selected_demos:
+                repair_kwargs["demonstrations"] = selected_demos
+            repaired_out = self.llm_client.repair_sql(**repair_kwargs)
             total_prompt_tokens += int(repaired_out.get("prompt_tokens", estimate_tokens(ddl_context + nl_query)))
             candidate_sql = repaired_out["sql"]
             if repaired_out.get("explanation"):

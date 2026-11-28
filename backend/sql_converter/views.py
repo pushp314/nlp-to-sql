@@ -12,6 +12,12 @@ from .models import DatabaseConnection, Query
 from .nlp_processor import NLToSQLPipeline, get_default_demo_index
 from .orm_generator import ORMGenerator
 from .sample_db import ensure_sample_database
+from .schema_designer import (
+    export_postgresql_ddl,
+    export_schema_mermaid,
+    generate_schema_draft,
+    validate_schema_draft,
+)
 from .serializers import DatabaseConnectionSerializer, QuerySerializer
 
 SCHEMA_CACHE_TTL = 300
@@ -60,6 +66,36 @@ def health_check(request):
 def list_local_models(request):
     """Return locally installed Ollama models for model selection."""
     return Response(OllamaClient().list_models())
+
+
+@api_view(["POST"])
+def design_schema_draft(request):
+    """Generate and validate an editable schema draft + PostgreSQL DDL/Mermaid without applying DDL."""
+    brief = (request.data.get("brief") or "").strip()
+    if not brief:
+        return Response({"error": "A schema brief is required."}, status=status.HTTP_400_BAD_REQUEST)
+    mode = request.data.get("mode", "llm")
+    model = request.data.get("model")
+    result = generate_schema_draft(brief=brief, mode=mode, model=model)
+    return Response(result)
+
+
+@api_view(["POST"])
+def validate_schema_design(request):
+    """Validate an edited schema draft and return updated PostgreSQL DDL + Mermaid ERD."""
+    draft = request.data.get("draft")
+    if not isinstance(draft, dict):
+        return Response({"error": "Draft payload object is required."}, status=status.HTTP_400_BAD_REQUEST)
+    validation = validate_schema_draft(draft)
+    norm_draft = validation["normalized_draft"]
+    return Response(
+        {
+            "draft": norm_draft,
+            "validation": validation,
+            "postgresql_ddl": export_postgresql_ddl(norm_draft),
+            "mermaid_diagram": export_schema_mermaid(norm_draft),
+        }
+    )
 
 
 class QueryViewSet(viewsets.ModelViewSet):

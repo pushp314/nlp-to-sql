@@ -1,153 +1,101 @@
-# Schema-Aware Local-LLM Text-to-SQL Platform
+# Adaptive Demonstration Selection (ADS) Text-to-SQL Reproduction & Platform
 
-A full-stack, security-hardened **Natural Language to SQL**, **Database Introspection**, **ER Diagram**, and **Django ORM Code Generation** platform powered by **local LLMs via Ollama** (`qwen2.5-coder:7b`, `deepseek-r1:7b`, etc.), **TF-IDF + Foreign-Key Graph Schema Linking**, **`sqlglot` AST Security Sandboxing**, and **Execution-Guided Self-Correction**.
+A full-stack, security-hardened **Natural Language to SQL**, **Schema Introspection**, **ER Diagram**, and **Django ORM Code Generation** platform implementing and evaluating the April 2025 paper:
 
-Built with **Django REST Framework** + **React / TypeScript / Tailwind CSS**, designed for reproducible local execution, zero external cloud API dependency, and empirical Text-to-SQL benchmarking.
+> **Adaptive Demonstration Selection with Reinforcement Feedback for Enhanced Text-to-SQL Generation**
+> Sameeksh Thakur, Saurabh Chandra, Shekhar Sahu, Pushp Raj Sharma, Manoj Kumar Singh — *IJRPR Vol. 6, Issue 4 (April 2025), pp. 13198–13202* ([Publisher PDF](https://ijrpr.com/uploads/V6ISSUE4/IJRPR43457.pdf)).
+
+- **Reproduction Date:** `2026-11-29`
+- **Source Branch / Base Revision:** Branch `feat/ads-reproduction` branched from `4452ba7` (immediately following `a5dfe63` on `main`; original commits and archived `backend/eval/results_latest.json` preserved intact).
 
 ---
 
-## System Architecture
+## System & ADS Pipeline Architecture
 
 ```mermaid
 flowchart LR
-    UI["React + TypeScript UI<br/>(Model Selector, SQL Editor, Auto-Chart)"] --> API["Django REST API<br/>(Cached Introspection & Telemetry)"]
-    API --> SL["Schema Linker (RAG)<br/>(TF-IDF Word/Char + 1-Hop FK Graph)"]
-    SL --> DDL["DDL + Sample Row Synthesizer"]
-    DDL --> LLM["Local Ollama Engine<br/>(qwen2.5-coder:7b / deepseek-r1:7b)"]
-    LLM --> AST["sqlglot AST Validator<br/>(Read-Only Guard + LIMIT Injection)"]
-    AST --> EXP["EXPLAIN Dry-Run"]
-    EXP -- "Error (up to 2 retries)" --> LLM
-    EXP -- "Valid" --> DB[("Target DB<br/>SQLite / MySQL")]
+    UI["React + TypeScript UI<br/>(Mode Selector & Expandable Selected Demos)"] --> API["Django REST API<br/>(/api/queries/?include_retrieval_details=true)"]
+    API --> SL["Stage 1: Schema Linker<br/>(TF-IDF + 1-Hop FK Graph)"]
+    SL --> SK["Stage 2a: Preliminary SQL Sketch<br/>(Zero-Shot LLM, AST Fallback on Parse Error)"]
+    SK --> RET["Stage 2b: Leak-Free Train Demo Index<br/>(SQLGlot AST pq-gram + InfoNCE GNN Cosine)"]
+    RET --> GEN["Stage 3: Budgeted Prompt Generation<br/>(Local Ollama: qwen2.5-coder:7b)"]
+    GEN --> FB["Stage 4: Bounded Observable Feedback<br/>(sqlglot AST + EXPLAIN + Read-Only Timeout)"]
+    FB -- "Error & budget remaining (<=2 retries)" --> GEN
+    FB -- "Commit" --> DB[("Read-Only Target DB<br/>SQLite / MySQL")]
 ```
 
 ---
 
-## Key Engineering & Research Features
+## Reproduction Choices (Where the Paper Leaves Details Open)
 
-1. **Multi-Model Local LLM Inference (Ollama):**
-   - Automatic discovery of locally installed models via `/api/models/` (`qwen2.5-coder:7b`, `deepseek-r1:7b-qwen-distill-q4_K_M`, etc.).
-   - Structured JSON prompting (`sql` + `explanation`) with `<think>...</think>` reasoning trace extraction for distilled reasoning models.
-   - Side-by-side comparison mode with the deterministic **NLTK/Regex Rule-Based Baseline**.
-
-2. **Schema Linking (Lightweight RAG):**
-   - `SchemaLinker` (`backend/sql_converter/schema_linker.py`) ranks database tables against natural language queries using combined word/character n-gram TF-IDF similarity and exact identifier matching, then expands selected tables by **1-hop foreign-key neighbors** to preserve multi-table JOIN paths.
-
-3. **Execution-Guided Self-Correction Loop:**
-   - Before returning SQL, `NLToSQLPipeline` validates the AST via `sqlglot` and performs a non-mutating `EXPLAIN` / `EXPLAIN QUERY PLAN` dry-run against the connected database.
-   - If a syntax or missing-column error occurs, the exact database error and DDL context are fed back to the local LLM (up to `max_retries=2`) to self-repair.
-
-4. **Defense-in-Depth Security:**
-   - **AST Read-Only Guard (`sql_validator.py`):** Rejects stacked multi-statements, DDL (`DROP`, `ALTER`, `CREATE`, `PRAGMA`, `GRANT`), and blocks DML mutations (`INSERT`, `UPDATE`, `DELETE`) with HTTP `403` (`requires_confirmation: true`) unless explicitly confirmed by the user.
-   - **Runaway Query Protection:** Automatically injects `LIMIT 100` on unbounded `SELECT` queries.
-   - **Credential Encryption at Rest (`encryption.py`):** Encrypts stored database passwords using Fernet (`cryptography`).
-
-5. **Multi-Dialect Support & Zero-Setup Sample DB:**
-   - Unified `DatabaseIntrospector` supporting both **SQLite** and **MySQL**.
-   - Includes a one-click **Sample E-Commerce SQLite Database** (`categories`, `customers`, `products`, `orders`, `order_items`, `reviews`) so reviewers can test queries, ER diagrams, and ORM generation immediately.
-
-6. **Developer & Analyst UX:**
-   - Human-in-the-loop **Editable SQL Review**, reasoning/repair trace viewer, **Auto-Charting** (bar chart view for numeric aggregations), **CSV Export**, **Mermaid ER Diagrams** (with SVG download), and **Django ORM Model Generation** (including `ForeignKey` relations).
+| Component | Paper Reference | Documented Implementation Choice |
+|---|---|---|
+| **Preliminary SQL Sketch** | Section B (p. 13199) compares *input SQL* against candidate SQL | Because only an English question is available at inference time, we generate a preliminary zero-shot SQL sketch (counted as `1` LLM call) for AST & GNN comparison. If `sqlglot` fails to parse the sketch, we fall back to the deterministic `NLPtoSQL` rule-based sketch and record `sketch_fallback_used=True`. |
+| **AST Tree-Edit Approximation** | pq-gram approximations ([13]–[14], p. 13199) | `sql_ast_pqgram.py` normalizes SQLGlot ASTs (preserving `Join`, `Group`, `Having`, `AggFunc`, `Subquery`, `With`, set ops) and computes symmetric `(p=2, q=3)`-gram multiset similarity. |
+| **SQL Query Graph & GNN** | Typed graph + GNN + contrastive learning (pp. 13199–13200) | `sql_graph_gnn.py` constructs typed graphs (`CLAUSE:*`, `OP:*`, `AGG:*`, `REF:TABLE`, `REF:COLUMN`; edges `CLAUSE_CONTAINS`, `JOIN_EDGE`, `FILTER_ON`, `AGGREGATES`, `SUBQUERY_OF`, `COL_OF_TABLE`, `PREDICATE_OP`), encoded by a 2-layer `SQLGraphGNN` (64-dim) trained via **Symmetric InfoNCE (NT-Xent)** loss (`train_gnn.py`, `seed=42`, `epochs=80`) on `train` split only. Cosine similarity is mapped monotonically via `(cos + 1) / 2`. An intermediate `HeuristicGraphHistogramSimilarity` baseline is also retained. |
+| **Hybrid Scoring & Budget** | Weighted combination + prompt packing | `score = (w_struct * sim_ast + w_graph * sim_graph) / (w_struct + w_graph)` with defaults `w_struct=0.45`, `w_graph=0.55`, `top_k=3`, `max_context_tokens=3500` (16 GB MacBook Air sequential config). |
+| **Reward & Feedback** | $R = \alpha \cdot \text{EX} - \beta \cdot \text{Cost}$ (p. 13200) | $\alpha=1.0$, $\beta=0.25$, threshold $=0.70$, `max_model_calls=4` (sketch + generation + up to 2 repairs), `cost = 0.6*(calls/4) + 0.4*min(1, tokens/6000)`. Live mode reports `semantic_correctness="unknown"` and uses **observable diagnostics only** (`parse_error`, `unresolved_identifier`, `execution_error`). Labelled evaluation scores predictions post-commit. |
 
 ---
 
-## Empirical Evaluation (Ablation Benchmark)
+## Evaluation & Supported Benchmarks
 
-Evaluated on a 15-query benchmark suite (`backend/eval/dataset.json`) across **Easy** (single-table filters/sorting), **Medium** (multi-table JOINs, `GROUP BY`, `HAVING`), and **Hard** (3–4 table JOINs, nested subqueries, non-equi filters) tiers against the bundled SQLite database using local **`qwen2.5-coder:7b` (Q4_K_M)** on Apple Silicon:
+### 1. Local Fixture Evaluation (Live `qwen2.5-coder:7b`, Run `20261128_200529_local_fixture_test`)
+- **Train pool:** 20 worked examples (`university`, `hospital`, `library`, `source_split="train"` only).
+- **Held-out test split:** 8 `ecommerce` queries (`test_ecom_01`–`test_ecom_08`, reference SQL & labels excluded from retrieval/inference).
 
-| Configuration | Valid SQL (%) | Strict EX (%) | Superset EX (%) | Easy | Medium | Hard | Mean Latency (ms) |
-|---|---:|---:|---:|---|---|---|---:|
-| 1. Baseline (NLTK/Regex) | 100.0% | 0.0% | 0.0% | 0/4 (0.0%) | 0/6 (0.0%) | 0/5 (0.0%) | 6.1 |
-| 2. Zero-Shot (`qwen2.5-coder:7b`) | 100.0% | 80.0% | 86.7% | 4/4 (100.0%) | 4/6 (66.7%) | 5/5 (100.0%) | 4,496.9 |
-| 3. Full RAG + Self-Repair (`qwen2.5-coder:7b`) | 100.0% | 80.0% | 86.7% | 4/4 (100.0%) | 4/6 (66.7%) | 5/5 (100.0%) | 5,258.3 |
+| Condition | n | Valid SQL (%) | Exec Acc (EX %) | Exact Match (%) | Mean Calls | Mean Prompt Tokens | Mean Cost | Mean Reward | Mean Latency (ms) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `zero_shot` | 8 | 100.0% | 87.5% | 25.0% | 1.0 | 1166.8 | 0.2278 | 0.8181 | 4642.9 |
+| `random` | 8 | 100.0% | 100.0% | 25.0% | 1.0 | 1333.8 | 0.2389 | 0.9403 | 4927.8 |
+| `structure_only` | 8 | 100.0% | 100.0% | 37.5% | 2.0 | 2515.8 | 0.4677 | 0.8831 | 13304.5 |
+| `graph_only` | 8 | 100.0% | 100.0% | 37.5% | 2.0 | 2504.8 | 0.4670 | 0.8833 | 15885.4 |
+| `hybrid` | 8 | 100.0% | 100.0% | 37.5% | 2.0 | 2516.5 | 0.4678 | 0.8831 | 9525.4 |
+| `hybrid_feedback` | 8 | 100.0% | 100.0% | 37.5% | 2.0 | 2516.5 | 0.4678 | 0.8831 | 8386.8 |
 
-### Error & Latency Analysis
-- **Rule-Based Baseline vs. Local LLM:** While the NLTK/Regex baseline executes in 6.1 ms, it cannot synthesize JOINs, `GROUP BY` aggregations, or subqueries (0% EX). Switching to `qwen2.5-coder:7b` raises Strict Execution Accuracy to **80.0% (12/15)** and Valid SQL Rate to **100%**.
-- **Projection Sensitivity (`Q07`, `Q08`, `Q11`):** Manual inspection of `backend/eval/results_latest.json` confirms that the remaining strict mismatches (`Q07`, `Q08`) occur solely because `qwen2.5-coder:7b` projected an extra primary-key column (`p.id`, `c.id`) alongside the requested attributes—producing **15/15 semantically accurate SQL queries** on this schema.
-- **Schema Linking Overhead:** On a 6-table schema, all tables fit within the 8K/32K prompt context, so Zero-Shot and Full RAG achieve identical accuracy while sample-row injection + `EXPLAIN` verification add ~760 ms average latency. Schema linking yields its primary accuracy/context-budget advantage on schemas with 20+ tables.
+*Note:* Published paper comparison targets are **88.6% on Spider** and **85.7% on BIRD** (Thakur et al., April 2025, Table II). Local Spider/BIRD dataset archives are not bundled in this repository; external adapters in `backend/eval/adapters.py` support running full or subset evaluations once supplied locally.
 
-Reproduce the benchmark locally:
-```bash
-cd backend
-./venv/bin/python eval/benchmark.py --model qwen2.5-coder:7b
-```
-
----
-
-## Quick Start (Local Development)
-
-### Prerequisites
-- Python 3.11+
-- Node.js 18+
-- [Ollama](https://ollama.com/) running locally with a coding model pulled (e.g. `ollama pull qwen2.5-coder:7b`)
-
-### 1. Backend Setup
-```bash
-cd backend
-python3.11 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
-python -c "import nltk; nltk.download('punkt_tab'); nltk.download('averaged_perceptron_tagger_eng')"
-python manage.py migrate
-python manage.py runserver 8000
-```
-
-### 2. Frontend Setup
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-Open [http://localhost:5173](http://localhost:5173) and click **Load Sample E-Commerce DB (SQLite)** to begin querying immediately.
-
-### 3. Docker Compose (Production Build)
-```bash
-docker compose up --build
-```
-The backend container connects to the host Ollama daemon via `host.docker.internal:11434`.
+### 2. Supported Benchmark Layouts
+- **Spider 1.0 (`--dataset spider`):** Expects `tables.json`, `train_spider.json` (optional `train_others.json`), `dev.json`, and `database/<db_id>/<db_id>.sqlite`.
+- **BIRD-SQL (`--dataset bird`):** Expects `train/train.json`, `train/train_tables.json`, `dev/dev.json`, `dev/dev_tables.json`, and `dev/dev_databases/<db_id>/<db_id>.sqlite`.
 
 ---
 
-## Testing & CI
-Run the 14-test `pytest` suite (AST validator, Fernet encryption, SQLite introspection, ORM/Mermaid generators, SchemaLinker, self-correction loop, and DRF API endpoints):
+## Reproducible Commands
+
+### Run Tests (24 unit & integration tests, including live Ollama smoke test)
 ```bash
-cd backend
-./venv/bin/pytest -v
-```
-Frontend type-check, lint, and production build:
-```bash
-cd frontend
-npx tsc --noEmit && npm run lint && npm run build
+cd backend && ./venv/bin/pytest -v
 ```
 
----
+### Train / Verify GNN Checkpoint (Train Split Only)
+```bash
+cd backend && ./venv/bin/python -m sql_converter.train_gnn
+```
 
-## Project Structure
-```text
-nlp-to-sql/
-├── .github/workflows/ci.yml           # Automated pytest + tsc/eslint/vite CI
-├── docker-compose.yml                 # Full-stack containerized deployment
-├── backend/
-│   ├── Dockerfile
-│   ├── pytest.ini
-│   ├── requirements.txt
-│   ├── eval/
-│   │   ├── dataset.json               # 15-query Easy/Medium/Hard benchmark
-│   │   └── benchmark.py               # Reproducible ablation runner
-│   └── sql_converter/
-│       ├── db_introspector.py         # Unified SQLite & MySQL adapter + DDL/EXPLAIN
-│       ├── encryption.py              # Fernet credential encryption at rest
-│       ├── llm_engine.py              # Local Ollama client & JSON/think parser
-│       ├── mermaid_generator.py       # ERD generator (PK/FK annotations)
-│       ├── nlp_processor.py           # NLToSQLPipeline (RAG + self-repair) & baseline
-│       ├── orm_generator.py           # Django ORM codegen with ForeignKey support
-│       ├── sample_db.py               # Bundled e-commerce SQLite generator
-│       ├── schema_linker.py           # TF-IDF + 1-hop FK graph table ranker
-│       ├── sql_validator.py           # sqlglot AST security & LIMIT sandbox
-│       └── tests/                     # 14 unit & integration tests
-└── frontend/
-    ├── Dockerfile
-    └── src/
-        ├── api/client.ts              # Environment-driven Axios client
-        └── components/                # Model controls, SQL editor, auto-chart, ERD
+### Run Evaluators
+```bash
+# 1. Deterministic offline fixture (no Ollama required)
+cd backend && ./venv/bin/python eval/ads_benchmark.py --dataset fixture --split test --offline-mock
+
+# 2. Live local Ollama on redistributable fixture
+cd backend && ./venv/bin/python eval/ads_benchmark.py --dataset fixture --split test --model qwen2.5-coder:7b
+
+# 3. 15-query e-commerce smoke suite (live Ollama)
+cd backend && ./venv/bin/python eval/ads_benchmark.py --dataset smoke --model qwen2.5-coder:7b
+
+# 4. Spider 1.0 (when supplied locally)
+cd backend && ./venv/bin/python eval/ads_benchmark.py --dataset spider --data-dir /path/to/spider_data --split dev --model qwen2.5-coder:7b
+
+# 5. BIRD-SQL (when supplied locally)
+cd backend && ./venv/bin/python eval/ads_benchmark.py --dataset bird --data-dir /path/to/bird_data --split dev --model qwen2.5-coder:7b
+```
+
+### Start Web Application
+```bash
+# Terminal 1 (Backend on :8000)
+cd backend && ./venv/bin/python manage.py runserver 8000
+
+# Terminal 2 (Frontend on :5173)
+cd frontend && npm run dev
 ```

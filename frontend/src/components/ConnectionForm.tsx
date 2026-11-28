@@ -45,9 +45,10 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ onComplete }) =>
         setConnectionStatus('error');
         setStatusMessage(response.data.message);
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { message?: string } } };
       setConnectionStatus('error');
-      setStatusMessage(error.response?.data?.message || 'Failed to test connection');
+      setStatusMessage(err.response?.data?.message || 'Failed to test connection');
     }
   };
 
@@ -62,9 +63,10 @@ export const ConnectionForm: React.FC<ConnectionFormProps> = ({ onComplete }) =>
       setConnections(connectionsResponse.data);
       setActiveConnection(response.data);
       onComplete();
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { message?: string } } };
       setConnectionStatus('error');
-      setStatusMessage(error.response?.data?.message || 'Failed to create connection');
+      setStatusMessage(err.response?.data?.message || 'Failed to create connection');
     } finally {
       setIsSubmitting(false);
     }

@@ -10,6 +10,7 @@ import { DiagramDisplay } from './DiagramDisplay';
 import { QueryHistory } from './QueryHistory';
 import { DatabaseSelector } from './DatabaseSelector';
 import { DatabaseManager } from './DatabaseManager';
+import { SchemaDesigner } from './SchemaDesigner';
 
 export const QueryInterface: React.FC = () => {
   const {
@@ -52,23 +53,25 @@ export const QueryInterface: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
-        <div className="flex justify-between items-center mb-4">
-          <h2 className="text-lg font-medium text-gray-900">Database Connection</h2>
-          <button
-            onClick={() => setShowConnectionForm(!showConnectionForm)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
-          >
-            {showConnectionForm ? 'Cancel' : 'Add Connection'}
-          </button>
-        </div>
+      {activeTab !== 'design' && (
+        <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-lg font-medium text-gray-900">Database Connection</h2>
+            <button
+              onClick={() => setShowConnectionForm(!showConnectionForm)}
+              className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
+            >
+              {showConnectionForm ? 'Cancel' : 'Add Connection'}
+            </button>
+          </div>
 
-        {showConnectionForm ? (
-          <ConnectionForm onComplete={() => setShowConnectionForm(false)} />
-        ) : (
-          <DatabaseSelector />
-        )}
-      </div>
+          {showConnectionForm ? (
+            <ConnectionForm onComplete={() => setShowConnectionForm(false)} />
+          ) : (
+            <DatabaseSelector />
+          )}
+        </div>
+      )}
 
       {activeTab === 'query' && (
         <div className="space-y-6">
@@ -101,6 +104,8 @@ export const QueryInterface: React.FC = () => {
           </div>
         </div>
       )}
+
+      {activeTab === 'design' && <SchemaDesigner />}
 
       {activeTab === 'manage' && (
         <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">

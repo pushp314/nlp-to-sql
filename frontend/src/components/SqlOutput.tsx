@@ -54,9 +54,12 @@ export const SqlOutput: React.FC = () => {
         allow_mutations: allowMutations,
       });
       setQueryResult(response.data);
-    } catch (error: any) {
-      const errData = error.response?.data;
-      if (error.response?.status === 403 && errData?.validation?.requires_confirmation) {
+    } catch (error: unknown) {
+      const err = error as {
+        response?: { status?: number; data?: { error?: string; validation?: { requires_confirmation?: boolean } } };
+      };
+      const errData = err.response?.data;
+      if (err.response?.status === 403 && errData?.validation?.requires_confirmation) {
         const confirmed = window.confirm(
           `Safety Guard Warning:\n${errData.error}\n\nDo you explicitly want to execute this mutating query?`
         );
@@ -67,7 +70,6 @@ export const SqlOutput: React.FC = () => {
       }
       setQueryResult({
         error: errData?.error || 'Failed to execute query. Please check syntax.',
-        validation: errData?.validation,
       });
     } finally {
       setIsLoading(false);

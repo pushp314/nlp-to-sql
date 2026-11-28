@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, ReactNode, useCallback } from 'react';
 import { DatabaseConnection, LocalModel, NLQuery, QueryResult, RetrievalMode } from '../types';
 
-type Tab = 'query' | 'orm' | 'diagram' | 'manage';
+type Tab = 'query' | 'design' | 'orm' | 'diagram' | 'manage';
 export type InferenceMode = 'llm' | 'rule_based';
 
 interface AppContextType {

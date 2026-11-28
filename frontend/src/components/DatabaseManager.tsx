@@ -2,14 +2,17 @@ import React, { useState } from 'react';
 import { Plus, Trash2, Database, PlayCircle } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { apiClient } from '../api/client';
+import { SchemaColumn } from '../types';
+
+type CrudOp = 'select' | 'insert' | 'update' | 'delete';
 
 export const DatabaseManager: React.FC = () => {
   const { activeConnection, setQueryResult, setIsLoading, setActiveTab } = useAppContext();
   const [selectedTable, setSelectedTable] = useState('');
   const [tables, setTables] = useState<string[]>([]);
-  const [columns, setColumns] = useState<any[]>([]);
-  const [operation, setOperation] = useState<'select' | 'insert' | 'update' | 'delete'>('select');
-  const [formData, setFormData] = useState<Record<string, any>>({});
+  const [columns, setColumns] = useState<SchemaColumn[]>([]);
+  const [operation, setOperation] = useState<CrudOp>('select');
+  const [formData, setFormData] = useState<Record<string, string | boolean>>({});
   const [whereConditions, setWhereConditions] = useState<
     { column: string; operator: string; value: string }[]
   >([]);
@@ -18,8 +21,9 @@ export const DatabaseManager: React.FC = () => {
     if (activeConnection) {
       setSelectedTable('');
       setColumns([]);
-      fetchTables();
+      void fetchTables();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeConnection]);
 
   const fetchTables = async () => {
@@ -72,13 +76,13 @@ export const DatabaseManager: React.FC = () => {
   };
 
   const generateSelectSQL = () => {
-    const selectedColumns = Object.keys(formData).filter(key => formData[key]).join(', ') || '*';
+    const selectedColumns = Object.keys(formData).filter(key => Boolean(formData[key])).join(', ') || '*';
     return `SELECT ${selectedColumns} FROM ${selectedTable}${buildWhereClause()}`;
   };
 
   const generateInsertSQL = () => {
     const filledColumns = Object.entries(formData)
-      .filter(([_, value]) => value !== '')
+      .filter(([, value]) => value !== '' && value !== false)
       .map(([key]) => key);
     const values = filledColumns
       .map(col => `'${String(formData[col]).replace(/'/g, "''")}'`)
@@ -88,7 +92,7 @@ export const DatabaseManager: React.FC = () => {
 
   const generateUpdateSQL = () => {
     const updates = Object.entries(formData)
-      .filter(([_, value]) => value !== '')
+      .filter(([, value]) => value !== '' && value !== false)
       .map(([key, value]) => `${key} = '${String(value).replace(/'/g, "''")}'`)
       .join(', ');
     return `UPDATE ${selectedTable} SET ${updates}${buildWhereClause()}`;
@@ -116,10 +120,11 @@ export const DatabaseManager: React.FC = () => {
       });
       setQueryResult(response.data);
       setActiveTab('query');
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { error?: string } } };
       console.error('Error executing query:', error);
       setQueryResult({
-        error: error.response?.data?.error || 'Failed to execute query. Please check your inputs.',
+        error: err.response?.data?.error || 'Failed to execute query. Please check your inputs.',
       });
     } finally {
       setIsLoading(false);
@@ -172,10 +177,10 @@ export const DatabaseManager: React.FC = () => {
         <>
           <div className="bg-white p-4 rounded-lg shadow-sm border border-gray-200">
             <div className="flex space-x-4">
-              {['select', 'insert', 'update', 'delete'].map(op => (
+              {(['select', 'insert', 'update', 'delete'] as CrudOp[]).map(op => (
                 <button
                   key={op}
-                  onClick={() => setOperation(op as any)}
+                  onClick={() => setOperation(op)}
                   className={`px-4 py-2 rounded-md text-sm font-medium ${
                     operation === op
                       ? 'bg-blue-100 text-blue-700'
@@ -200,7 +205,7 @@ export const DatabaseManager: React.FC = () => {
                     <label className="flex items-center space-x-2">
                       <input
                         type="checkbox"
-                        checked={formData[column.Field] || false}
+                        checked={Boolean(formData[column.Field])}
                         onChange={e =>
                           setFormData({
                             ...formData,
@@ -221,7 +226,7 @@ export const DatabaseManager: React.FC = () => {
                       </label>
                       <input
                         type="text"
-                        value={formData[column.Field] || ''}
+                        value={String(formData[column.Field] || '')}
                         onChange={e =>
                           setFormData({
                             ...formData,

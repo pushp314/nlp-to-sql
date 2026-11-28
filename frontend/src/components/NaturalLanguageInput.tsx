@@ -74,10 +74,11 @@ export const NaturalLanguageInput: React.FC = () => {
             allow_mutations: false,
           });
           setQueryResult(executeResponse.data);
-        } catch (execErr: any) {
+        } catch (execErr: unknown) {
+          const err = execErr as { response?: { data?: { error?: string; validation?: never } } };
           setQueryResult({
-            error: execErr.response?.data?.error || 'Failed to execute generated SQL.',
-            validation: execErr.response?.data?.validation,
+            error: err.response?.data?.error || 'Failed to execute generated SQL.',
+            validation: err.response?.data?.validation,
           });
         }
       } else if (meta.validation && !meta.validation.is_valid) {
@@ -86,11 +87,12 @@ export const NaturalLanguageInput: React.FC = () => {
           validation: meta.validation,
         });
       }
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const err = error as { response?: { data?: { error?: string } } };
       console.error('Error processing query:', error);
       setQueryResult({
         error:
-          error.response?.data?.error ||
+          err.response?.data?.error ||
           'Failed to translate query. Check backend and local Ollama service.',
       });
     } finally {

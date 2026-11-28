@@ -113,7 +113,7 @@ export interface LocalModel {
 }
 
 export interface QueryResult {
-  results?: Record<string, any>[];
+  results?: Record<string, unknown>[];
   columns?: string[];
   row_count?: number;
   affected_rows?: number;
@@ -124,11 +124,20 @@ export interface QueryResult {
   error?: string;
 }
 
+export interface SchemaColumn {
+  Field: string;
+  Type: string;
+  Null?: string;
+  Key?: string;
+  Default?: string | null;
+  Extra?: string;
+}
+
 export interface DatabaseSchema {
   db_type?: DbType;
   tables: {
     [tableName: string]: {
-      columns: any[];
+      columns: SchemaColumn[];
       primary_keys: string[];
     };
   };
