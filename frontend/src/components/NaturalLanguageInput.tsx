@@ -1,88 +1,183 @@
 import React, { useState } from 'react';
-import axios from 'axios';
-import { Send, Lightbulb } from 'lucide-react';
+import { Send, Lightbulb, Cpu, ShieldCheck, Wand2 } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
+import { apiClient } from '../api/client';
 
 export const NaturalLanguageInput: React.FC = () => {
-  const { 
-    activeConnection, 
-    currentQuery, 
-    setCurrentQuery, 
-    setSqlResult, 
+  const {
+    activeConnection,
+    currentQuery,
+    setCurrentQuery,
+    setSqlResult,
+    setLatestQueryMeta,
     setQueryResult,
     setQueryHistory,
-    setIsLoading 
+    setIsLoading,
+    localModels,
+    ollamaAvailable,
+    selectedModel,
+    setSelectedModel,
+    inferenceMode,
+    setInferenceMode,
+    autoRepair,
+    setAutoRepair,
   } = useAppContext();
-  
+
   const [examplesOpen, setExamplesOpen] = useState(false);
-  
+  const [autoExecute, setAutoExecute] = useState(true);
+
   const examples = [
-    "Show all users",
-    "Find all products with price greater than 100",
-    "Count the number of orders placed last month",
-    "What are the top 5 most expensive products?",
-    "List all customers who made a purchase in the last 30 days"
+    'Show the top 5 products by total revenue across delivered orders',
+    'Calculate total spending per customer in Germany ordered from highest to lowest',
+    'What is the average review rating and review count for each product category?',
+    'List customers who have placed more than one order along with their order count',
+    'Show all products with stock quantity below 20 and their category name',
   ];
-  
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentQuery.trim()) return;
-    
+
     if (!activeConnection) {
       alert('Please connect to a database first');
       return;
     }
-    
+
     setIsLoading(true);
-    
+    setQueryResult(null);
+
     try {
-      // Convert natural language to SQL
-      const queryResponse = await axios.post('http://localhost:8000/api/queries/', {
-        natural_language_query: currentQuery
+      const queryResponse = await apiClient.post('/queries/', {
+        natural_language_query: currentQuery,
+        connection_id: activeConnection.id,
+        mode: inferenceMode,
+        model: selectedModel,
+        auto_repair: autoRepair,
+        use_schema_linking: true,
       });
-      
-      const sqlQuery = queryResponse.data.sql_query;
-      setSqlResult(sqlQuery);
-      
-      // Execute the SQL query
-      const executeResponse = await axios.post('http://localhost:8000/api/queries/execute/', {
-        sql_query: sqlQuery,
-        connection_id: activeConnection.id
-      });
-      
-      setQueryResult(executeResponse.data);
-      
-      // Update query history
-      setQueryHistory(prev => [queryResponse.data, ...prev]);
-      
-    } catch (error) {
+
+      const meta = queryResponse.data;
+      setSqlResult(meta.sql_query);
+      setLatestQueryMeta(meta);
+      setQueryHistory(prev => [meta, ...prev]);
+
+      // Only auto-execute if enabled and SQL passed read-only AST validation
+      if (autoExecute && meta.validation?.is_valid && meta.validation?.is_read_only) {
+        try {
+          const executeResponse = await apiClient.post('/queries/execute/', {
+            sql_query: meta.sql_query,
+            connection_id: activeConnection.id,
+            allow_mutations: false,
+          });
+          setQueryResult(executeResponse.data);
+        } catch (execErr: any) {
+          setQueryResult({
+            error: execErr.response?.data?.error || 'Failed to execute generated SQL.',
+            validation: execErr.response?.data?.validation,
+          });
+        }
+      } else if (meta.validation && !meta.validation.is_valid) {
+        setQueryResult({
+          error: meta.validation.error || 'Generated SQL failed safety validation.',
+          validation: meta.validation,
+        });
+      }
+    } catch (error: any) {
       console.error('Error processing query:', error);
       setQueryResult({
-        error: 'Failed to process query. Please try again.'
+        error:
+          error.response?.data?.error ||
+          'Failed to translate query. Check backend and local Ollama service.',
       });
     } finally {
       setIsLoading(false);
     }
   };
-  
+
   const selectExample = (example: string) => {
     setCurrentQuery(example);
     setExamplesOpen(false);
   };
-  
+
   return (
     <div>
+      {/* Local LLM & Pipeline Controls */}
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-3 bg-gray-50 p-3 rounded-md border border-gray-200">
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1.5 text-sm">
+            <Cpu className="h-4 w-4 text-blue-600" />
+            <span className="font-medium text-gray-700">Engine:</span>
+            <select
+              value={inferenceMode === 'rule_based' ? 'rule_based' : selectedModel}
+              onChange={e => {
+                const val = e.target.value;
+                if (val === 'rule_based') {
+                  setInferenceMode('rule_based');
+                } else {
+                  setInferenceMode('llm');
+                  setSelectedModel(val);
+                }
+              }}
+              className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:ring-blue-500 focus:border-blue-500"
+            >
+              {ollamaAvailable && localModels.length > 0 ? (
+                localModels.map(m => (
+                  <option key={m.name} value={m.name}>
+                    Ollama: {m.name} ({m.parameter_size || `${m.size_gb}GB`})
+                  </option>
+                ))
+              ) : (
+                <option value="qwen2.5-coder:7b">Ollama: qwen2.5-coder:7b (offline?)</option>
+              )}
+              <option value="rule_based">Baseline: Rule-Based (NLTK/Regex)</option>
+            </select>
+          </div>
+
+          <span
+            className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
+              ollamaAvailable ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {ollamaAvailable ? 'Local Ollama Ready' : 'Ollama Offline'}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-4 text-xs text-gray-700">
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoRepair}
+              onChange={e => setAutoRepair(e.target.checked)}
+              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            />
+            <Wand2 className="h-3.5 w-3.5 text-purple-600" />
+            <span>Auto-Repair (EXPLAIN loop)</span>
+          </label>
+
+          <label className="inline-flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={autoExecute}
+              onChange={e => setAutoExecute(e.target.checked)}
+              className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+            />
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            <span>Auto-Run Read-Only</span>
+          </label>
+        </div>
+      </div>
+
       <form onSubmit={handleSubmit} className="space-y-3">
         <div className="relative">
           <textarea
             value={currentQuery}
             onChange={e => setCurrentQuery(e.target.value)}
-            className="block w-full px-4 py-3 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500"
-            placeholder="Enter your query in natural language... (e.g., 'Show all users')"
+            className="block w-full px-4 py-3 pr-10 border border-gray-300 rounded-md shadow-sm focus:ring-blue-500 focus:border-blue-500"
+            placeholder="Ask a question about your database in plain English..."
             rows={3}
             disabled={!activeConnection}
-          ></textarea>
-          
+          />
+
           <div className="absolute right-2 top-2">
             <button
               type="button"
@@ -92,12 +187,12 @@ export const NaturalLanguageInput: React.FC = () => {
             >
               <Lightbulb className="h-5 w-5" />
             </button>
-            
+
             {examplesOpen && (
-              <div className="absolute right-0 mt-1 w-64 bg-white border border-gray-200 rounded-md shadow-lg z-10">
+              <div className="absolute right-0 mt-1 w-80 bg-white border border-gray-200 rounded-md shadow-lg z-20">
                 <div className="py-1">
-                  <div className="px-4 py-2 text-sm text-gray-700 font-medium border-b border-gray-100">
-                    Example Queries
+                  <div className="px-4 py-2 text-xs text-gray-500 uppercase font-semibold border-b border-gray-100">
+                    Example Analytical Queries
                   </div>
                   {examples.map((example, index) => (
                     <button
@@ -114,7 +209,7 @@ export const NaturalLanguageInput: React.FC = () => {
             )}
           </div>
         </div>
-        
+
         <div className="flex justify-end">
           <button
             type="submit"
@@ -122,14 +217,14 @@ export const NaturalLanguageInput: React.FC = () => {
             disabled={!activeConnection || !currentQuery.trim()}
           >
             <Send className="h-4 w-4 mr-2" />
-            Execute Query
+            {autoExecute ? 'Translate & Execute' : 'Translate to SQL'}
           </button>
         </div>
       </form>
-      
+
       {!activeConnection && (
         <div className="mt-3 text-sm text-gray-500 bg-gray-50 p-3 rounded-md">
-          Please connect to a database to execute queries.
+          Connect a database or click <strong>Load Sample E-Commerce DB</strong> above to start querying.
         </div>
       )}
     </div>

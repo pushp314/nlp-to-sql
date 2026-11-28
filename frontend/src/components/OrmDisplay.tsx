@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import axios from 'axios';
 import { useAppContext } from '../context/AppContext';
+import { apiClient } from '../api/client';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { atomDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
 import { Clipboard, CheckCircle } from 'lucide-react';
@@ -8,20 +8,19 @@ import { Clipboard, CheckCircle } from 'lucide-react';
 export const OrmDisplay: React.FC = () => {
   const { activeConnection, ormCode, setOrmCode, isLoading, setIsLoading } = useAppContext();
   const [copied, setCopied] = useState(false);
-  
+
   useEffect(() => {
     if (activeConnection && !ormCode) {
       fetchOrmModels();
     }
   }, [activeConnection, ormCode]);
-  
+
   const fetchOrmModels = async () => {
     if (!activeConnection) return;
-    
+
     setIsLoading(true);
-    
     try {
-      const response = await axios.get(`http://localhost:8000/api/connections/${activeConnection.id}/orm_models/`);
+      const response = await apiClient.get(`/connections/${activeConnection.id}/orm_models/`);
       setOrmCode(response.data.models);
     } catch (error) {
       console.error('Error fetching ORM models:', error);
@@ -29,13 +28,13 @@ export const OrmDisplay: React.FC = () => {
       setIsLoading(false);
     }
   };
-  
+
   const copyToClipboard = () => {
     navigator.clipboard.writeText(ormCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
-  
+
   if (isLoading) {
     return (
       <div className="flex justify-center items-center p-12">
@@ -43,7 +42,7 @@ export const OrmDisplay: React.FC = () => {
       </div>
     );
   }
-  
+
   if (!ormCode) {
     return (
       <div className="text-center py-8">
@@ -57,7 +56,7 @@ export const OrmDisplay: React.FC = () => {
       </div>
     );
   }
-  
+
   return (
     <div className="relative">
       <div className="absolute right-2 top-2 z-10">
@@ -73,7 +72,7 @@ export const OrmDisplay: React.FC = () => {
           )}
         </button>
       </div>
-      
+
       <div className="rounded-md overflow-hidden">
         <SyntaxHighlighter
           language="python"
@@ -82,19 +81,19 @@ export const OrmDisplay: React.FC = () => {
             padding: '1rem',
             borderRadius: '0.375rem',
             fontSize: '0.875rem',
-            lineHeight: '1.5'
+            lineHeight: '1.5',
           }}
           showLineNumbers
         >
           {ormCode}
         </SyntaxHighlighter>
       </div>
-      
+
       <div className="mt-4">
         <h3 className="text-sm font-medium text-gray-900">Usage Instructions</h3>
         <p className="mt-1 text-sm text-gray-600">
-          These models can be directly used in your Django application. Copy the code to a <code>models.py</code> file 
-          in your Django app, and don't forget to run migrations after adding them.
+          These models include inferred <code>ForeignKey</code> relations and can be placed directly into a{' '}
+          <code>models.py</code> file in your Django application.
         </p>
       </div>
     </div>

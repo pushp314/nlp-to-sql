@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, ReactNode } from 'react';
-import { DatabaseConnection, NLQuery, QueryResult } from '../types';
+import React, { createContext, useContext, useState, ReactNode, useCallback } from 'react';
+import { DatabaseConnection, LocalModel, NLQuery, QueryResult } from '../types';
 
 type Tab = 'query' | 'orm' | 'diagram' | 'manage';
+export type InferenceMode = 'llm' | 'rule_based';
 
 interface AppContextType {
   activeTab: Tab;
@@ -11,11 +12,13 @@ interface AppContextType {
   activeConnection: DatabaseConnection | null;
   setActiveConnection: (connection: DatabaseConnection | null) => void;
   queryHistory: NLQuery[];
-  setQueryHistory: (history: NLQuery[]) => void;
+  setQueryHistory: React.Dispatch<React.SetStateAction<NLQuery[]>>;
   currentQuery: string;
   setCurrentQuery: (query: string) => void;
   sqlResult: string;
   setSqlResult: (result: string) => void;
+  latestQueryMeta: NLQuery | null;
+  setLatestQueryMeta: (meta: NLQuery | null) => void;
   queryResult: QueryResult | null;
   setQueryResult: (result: QueryResult | null) => void;
   ormCode: string;
@@ -24,6 +27,16 @@ interface AppContextType {
   setErDiagram: (diagram: string) => void;
   isLoading: boolean;
   setIsLoading: (loading: boolean) => void;
+  localModels: LocalModel[];
+  setLocalModels: (models: LocalModel[]) => void;
+  ollamaAvailable: boolean;
+  setOllamaAvailable: (available: boolean) => void;
+  selectedModel: string;
+  setSelectedModel: (model: string) => void;
+  inferenceMode: InferenceMode;
+  setInferenceMode: (mode: InferenceMode) => void;
+  autoRepair: boolean;
+  setAutoRepair: (enabled: boolean) => void;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -31,14 +44,32 @@ const AppContext = createContext<AppContextType | undefined>(undefined);
 export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [activeTab, setActiveTab] = useState<Tab>('query');
   const [connections, setConnections] = useState<DatabaseConnection[]>([]);
-  const [activeConnection, setActiveConnection] = useState<DatabaseConnection | null>(null);
+  const [activeConnection, _setActiveConnection] = useState<DatabaseConnection | null>(null);
   const [queryHistory, setQueryHistory] = useState<NLQuery[]>([]);
   const [currentQuery, setCurrentQuery] = useState<string>('');
   const [sqlResult, setSqlResult] = useState<string>('');
+  const [latestQueryMeta, setLatestQueryMeta] = useState<NLQuery | null>(null);
   const [queryResult, setQueryResult] = useState<QueryResult | null>(null);
   const [ormCode, setOrmCode] = useState<string>('');
   const [erDiagram, setErDiagram] = useState<string>('');
   const [isLoading, setIsLoading] = useState<boolean>(false);
+
+  const [localModels, setLocalModels] = useState<LocalModel[]>([]);
+  const [ollamaAvailable, setOllamaAvailable] = useState<boolean>(false);
+  const [selectedModel, setSelectedModel] = useState<string>('qwen2.5-coder:7b');
+  const [inferenceMode, setInferenceMode] = useState<InferenceMode>('llm');
+  const [autoRepair, setAutoRepair] = useState<boolean>(true);
+
+  const setActiveConnection = useCallback((connection: DatabaseConnection | null) => {
+    _setActiveConnection(prev => {
+      if (prev?.id !== connection?.id) {
+        setOrmCode('');
+        setErDiagram('');
+        setQueryResult(null);
+      }
+      return connection;
+    });
+  }, []);
 
   return (
     <AppContext.Provider
@@ -55,6 +86,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setCurrentQuery,
         sqlResult,
         setSqlResult,
+        latestQueryMeta,
+        setLatestQueryMeta,
         queryResult,
         setQueryResult,
         ormCode,
@@ -63,6 +96,16 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setErDiagram,
         isLoading,
         setIsLoading,
+        localModels,
+        setLocalModels,
+        ollamaAvailable,
+        setOllamaAvailable,
+        selectedModel,
+        setSelectedModel,
+        inferenceMode,
+        setInferenceMode,
+        autoRepair,
+        setAutoRepair,
       }}
     >
       {children}

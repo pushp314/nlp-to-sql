@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
 import { useAppContext } from '../context/AppContext';
+import { apiClient } from '../api/client';
 import { ConnectionForm } from './ConnectionForm';
 import { NaturalLanguageInput } from './NaturalLanguageInput';
 import { SqlOutput } from './SqlOutput';
@@ -12,71 +12,78 @@ import { DatabaseSelector } from './DatabaseSelector';
 import { DatabaseManager } from './DatabaseManager';
 
 export const QueryInterface: React.FC = () => {
-  const { 
-    activeTab, 
-    activeConnection, 
+  const {
+    activeTab,
+    activeConnection,
     setConnections,
+    setQueryHistory,
+    setLocalModels,
+    setOllamaAvailable,
+    setSelectedModel,
     sqlResult,
-    ormCode,
-    erDiagram,
-    isLoading
+    isLoading,
   } = useAppContext();
-  
+
   const [showConnectionForm, setShowConnectionForm] = useState(false);
-  
-  // Fetch connections on initial load
+
   useEffect(() => {
-    const fetchConnections = async () => {
+    const fetchInitialData = async () => {
       try {
-        const response = await axios.get('http://localhost:8000/api/connections/');
-        setConnections(response.data);
+        const [connRes, modelsRes, historyRes] = await Promise.all([
+          apiClient.get('/connections/'),
+          apiClient.get('/models/'),
+          apiClient.get('/queries/'),
+        ]);
+        setConnections(connRes.data);
+        setQueryHistory(historyRes.data);
+        setOllamaAvailable(Boolean(modelsRes.data.available));
+        const models = modelsRes.data.models || [];
+        setLocalModels(models);
+        if (models.length > 0) {
+          setSelectedModel(models[0].name);
+        }
       } catch (error) {
-        console.error('Error fetching connections:', error);
+        console.error('Error initializing workspace:', error);
       }
     };
-    
-    fetchConnections();
-  }, [setConnections]);
-  
+
+    fetchInitialData();
+  }, [setConnections, setQueryHistory, setLocalModels, setOllamaAvailable, setSelectedModel]);
+
   return (
     <div className="space-y-6">
-      {/* Database connection controls */}
       <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
         <div className="flex justify-between items-center mb-4">
           <h2 className="text-lg font-medium text-gray-900">Database Connection</h2>
           <button
             onClick={() => setShowConnectionForm(!showConnectionForm)}
-            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+            className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors text-sm font-medium"
           >
             {showConnectionForm ? 'Cancel' : 'Add Connection'}
           </button>
         </div>
-        
+
         {showConnectionForm ? (
           <ConnectionForm onComplete={() => setShowConnectionForm(false)} />
         ) : (
           <DatabaseSelector />
         )}
       </div>
-      
-      {/* Main content based on active tab */}
+
       {activeTab === 'query' && (
         <div className="space-y-6">
-          {/* Natural language input */}
           <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
             <h2 className="text-lg font-medium text-gray-900 mb-4">Natural Language Query</h2>
             <NaturalLanguageInput />
           </div>
-          
-          {/* SQL output */}
+
           {sqlResult && (
             <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
-              <h2 className="text-lg font-medium text-gray-900 mb-4">SQL Query</h2>
+              <h2 className="text-lg font-medium text-gray-900 mb-4">Generated SQL Query</h2>
               <SqlOutput />
             </div>
           )}
-          
-          {/* Query results */}
+
           <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
             <h2 className="text-lg font-medium text-gray-900 mb-4">Results</h2>
             {isLoading ? (
@@ -87,25 +94,24 @@ export const QueryInterface: React.FC = () => {
               <ResultsTable />
             )}
           </div>
-          
-          {/* Query history */}
+
           <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
             <h2 className="text-lg font-medium text-gray-900 mb-4">Query History</h2>
             <QueryHistory />
           </div>
         </div>
       )}
-      
+
       {activeTab === 'manage' && (
         <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
           <h2 className="text-lg font-medium text-gray-900 mb-4">Database Manager</h2>
           <DatabaseManager />
         </div>
       )}
-      
+
       {activeTab === 'orm' && (
         <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
-          <h2 className="text-lg font-medium text-gray-900 mb-4">Generated ORM Models</h2>
+          <h2 className="text-lg font-medium text-gray-900 mb-4">Generated Django ORM Models</h2>
           {activeConnection ? (
             <OrmDisplay />
           ) : (
@@ -113,7 +119,7 @@ export const QueryInterface: React.FC = () => {
           )}
         </div>
       )}
-      
+
       {activeTab === 'diagram' && (
         <div className="bg-white rounded-lg shadow-sm p-4 border border-gray-200">
           <h2 className="text-lg font-medium text-gray-900 mb-4">ER Diagram</h2>

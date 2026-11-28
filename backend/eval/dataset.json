@@ -1,0 +1,107 @@
+[
+  {
+    "id": "Q01",
+    "difficulty": "easy",
+    "question": "List all product names and prices ordered from most expensive to cheapest.",
+    "gold_sql": "SELECT name, price FROM products ORDER BY price DESC",
+    "order_sensitive": true
+  },
+  {
+    "id": "Q02",
+    "difficulty": "easy",
+    "question": "Count the total number of customers from Germany.",
+    "gold_sql": "SELECT COUNT(*) FROM customers WHERE country = 'Germany'",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q03",
+    "difficulty": "easy",
+    "question": "Find the names and stock quantities of products with stock quantity less than 20.",
+    "gold_sql": "SELECT name, stock_quantity FROM products WHERE stock_quantity < 20",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q04",
+    "difficulty": "easy",
+    "question": "Show the id, status, and total_amount of the top 3 orders with the highest total_amount.",
+    "gold_sql": "SELECT id, status, total_amount FROM orders ORDER BY total_amount DESC LIMIT 3",
+    "order_sensitive": true
+  },
+  {
+    "id": "Q05",
+    "difficulty": "medium",
+    "question": "Show each product name along with its category name.",
+    "gold_sql": "SELECT p.name, c.name AS category_name FROM products p JOIN categories c ON p.category_id = c.id",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q06",
+    "difficulty": "medium",
+    "question": "Calculate the total number of orders and total revenue per order status.",
+    "gold_sql": "SELECT status, COUNT(*) AS order_count, SUM(total_amount) AS total_revenue FROM orders GROUP BY status",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q07",
+    "difficulty": "medium",
+    "question": "What is the average review rating and number of reviews for each product that has been reviewed?",
+    "gold_sql": "SELECT p.name, AVG(r.rating) AS avg_rating, COUNT(r.id) AS review_count FROM products p JOIN reviews r ON p.id = r.product_id GROUP BY p.id, p.name",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q08",
+    "difficulty": "medium",
+    "question": "Calculate the total spending for each customer in Germany who has placed at least one order.",
+    "gold_sql": "SELECT c.first_name, c.last_name, SUM(o.total_amount) AS total_spent FROM customers c JOIN orders o ON c.id = o.customer_id WHERE c.country = 'Germany' GROUP BY c.id, c.first_name, c.last_name",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q09",
+    "difficulty": "medium",
+    "question": "List the names of customers who have placed more than 1 order.",
+    "gold_sql": "SELECT c.first_name, c.last_name FROM customers c JOIN orders o ON c.id = o.customer_id GROUP BY c.id, c.first_name, c.last_name HAVING COUNT(o.id) > 1",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q10",
+    "difficulty": "medium",
+    "question": "Find the average product price for each category name.",
+    "gold_sql": "SELECT c.name, AVG(p.price) AS avg_price FROM categories c JOIN products p ON c.id = p.category_id GROUP BY c.id, c.name",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q11",
+    "difficulty": "hard",
+    "question": "Show the top 5 products by total revenue (quantity * unit_price) from delivered orders only.",
+    "gold_sql": "SELECT p.name, SUM(oi.quantity * oi.unit_price) AS revenue FROM order_items oi JOIN orders o ON oi.order_id = o.id JOIN products p ON oi.product_id = p.id WHERE o.status = 'delivered' GROUP BY p.id, p.name ORDER BY revenue DESC LIMIT 5",
+    "order_sensitive": true
+  },
+  {
+    "id": "Q12",
+    "difficulty": "hard",
+    "question": "Return the name and price of all products whose price is higher than the average price of all products.",
+    "gold_sql": "SELECT name, price FROM products WHERE price > (SELECT AVG(price) FROM products)",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q13",
+    "difficulty": "hard",
+    "question": "Which customers have never written a product review? Return their first_name and last_name.",
+    "gold_sql": "SELECT first_name, last_name FROM customers WHERE id NOT IN (SELECT DISTINCT customer_id FROM reviews)",
+    "order_sensitive": false
+  },
+  {
+    "id": "Q14",
+    "difficulty": "hard",
+    "question": "Show the total revenue per category across all non-cancelled orders, ordered from highest revenue to lowest.",
+    "gold_sql": "SELECT c.name, SUM(oi.quantity * oi.unit_price) AS revenue FROM categories c JOIN products p ON c.id = p.category_id JOIN order_items oi ON p.id = oi.product_id JOIN orders o ON oi.order_id = o.id WHERE o.status != 'cancelled' GROUP BY c.id, c.name ORDER BY revenue DESC",
+    "order_sensitive": true
+  },
+  {
+    "id": "Q15",
+    "difficulty": "hard",
+    "question": "Find the customer (first_name, last_name, and total_spent) with the highest cumulative spending across delivered orders.",
+    "gold_sql": "SELECT c.first_name, c.last_name, SUM(o.total_amount) AS total_spent FROM customers c JOIN orders o ON c.id = o.customer_id WHERE o.status = 'delivered' GROUP BY c.id, c.first_name, c.last_name ORDER BY total_spent DESC LIMIT 1",
+    "order_sensitive": true
+  }
+]

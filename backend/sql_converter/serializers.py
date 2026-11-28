@@ -1,17 +1,54 @@
 from rest_framework import serializers
 from .models import Query, DatabaseConnection
 
+
 class QuerySerializer(serializers.ModelSerializer):
     class Meta:
         model = Query
-        fields = ['id', 'natural_language_query', 'sql_query', 'created_at']
-        read_only_fields = ['id', 'sql_query', 'created_at']
+        fields = [
+            "id",
+            "connection",
+            "natural_language_query",
+            "sql_query",
+            "explanation",
+            "model_used",
+            "linked_tables",
+            "repair_attempts",
+            "latency_ms",
+            "is_read_only",
+            "created_at",
+        ]
+        read_only_fields = [
+            "id",
+            "sql_query",
+            "explanation",
+            "model_used",
+            "linked_tables",
+            "repair_attempts",
+            "latency_ms",
+            "is_read_only",
+            "created_at",
+        ]
+
 
 class DatabaseConnectionSerializer(serializers.ModelSerializer):
     class Meta:
         model = DatabaseConnection
-        fields = ['id', 'name', 'host', 'port', 'database', 'username', 'password', 'created_at']
-        read_only_fields = ['id', 'created_at']
+        fields = [
+            "id",
+            "name",
+            "db_type",
+            "host",
+            "port",
+            "database",
+            "username",
+            "password",
+            "is_sample",
+            "created_at",
+        ]
+        read_only_fields = ["id", "is_sample", "created_at"]
         extra_kwargs = {
-            'password': {'write_only': True}
+            "password": {"write_only": True, "required": False, "allow_blank": True},
+            "host": {"required": False, "allow_blank": True},
+            "username": {"required": False, "allow_blank": True},
         }
