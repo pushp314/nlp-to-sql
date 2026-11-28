@@ -1,0 +1,452 @@
+{
+  "metadata": {
+    "name": "ads_redistributable_fixture_v1",
+    "description": "Self-contained multi-domain Text-to-SQL fixture with strict train/val/test split isolation for offline reproduction of Adaptive Demonstration Selection (Thakur et al., April 2025).",
+    "domains": ["ecommerce", "university", "hospital", "library"]
+  },
+  "schemas": {
+    "ecommerce": {
+      "db_type": "sqlite",
+      "tables": {
+        "categories": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "name", "Type": "VARCHAR(100)", "Null": "NO", "Key": ""},
+            {"Field": "description", "Type": "TEXT", "Null": "YES", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "customers": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "first_name", "Type": "VARCHAR(80)", "Null": "NO", "Key": ""},
+            {"Field": "last_name", "Type": "VARCHAR(80)", "Null": "NO", "Key": ""},
+            {"Field": "email", "Type": "VARCHAR(150)", "Null": "NO", "Key": ""},
+            {"Field": "city", "Type": "VARCHAR(100)", "Null": "NO", "Key": ""},
+            {"Field": "country", "Type": "VARCHAR(100)", "Null": "NO", "Key": ""},
+            {"Field": "signup_date", "Type": "DATE", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "products": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "name", "Type": "VARCHAR(150)", "Null": "NO", "Key": ""},
+            {"Field": "category_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "price", "Type": "DECIMAL(10, 2)", "Null": "NO", "Key": ""},
+            {"Field": "stock_quantity", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "is_active", "Type": "BOOLEAN", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "orders": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "customer_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "order_date", "Type": "DATETIME", "Null": "NO", "Key": ""},
+            {"Field": "status", "Type": "VARCHAR(30)", "Null": "NO", "Key": ""},
+            {"Field": "total_amount", "Type": "DECIMAL(10, 2)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "order_items": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "order_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "product_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "quantity", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "unit_price", "Type": "DECIMAL(10, 2)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "reviews": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "product_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "customer_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "rating", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "comment", "Type": "TEXT", "Null": "YES", "Key": ""},
+            {"Field": "created_at", "Type": "DATE", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        }
+      },
+      "relationships": [
+        {"source_table": "products", "source_column": "category_id", "target_table": "categories", "target_column": "id"},
+        {"source_table": "orders", "source_column": "customer_id", "target_table": "customers", "target_column": "id"},
+        {"source_table": "order_items", "source_column": "order_id", "target_table": "orders", "target_column": "id"},
+        {"source_table": "order_items", "source_column": "product_id", "target_table": "products", "target_column": "id"},
+        {"source_table": "reviews", "source_column": "product_id", "target_table": "products", "target_column": "id"},
+        {"source_table": "reviews", "source_column": "customer_id", "target_table": "customers", "target_column": "id"}
+      ]
+    },
+    "university": {
+      "db_type": "sqlite",
+      "tables": {
+        "departments": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "name", "Type": "VARCHAR(100)", "Null": "NO", "Key": ""},
+            {"Field": "building", "Type": "VARCHAR(80)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "students": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "name", "Type": "VARCHAR(120)", "Null": "NO", "Key": ""},
+            {"Field": "department_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "gpa", "Type": "DECIMAL(3, 2)", "Null": "NO", "Key": ""},
+            {"Field": "enrollment_year", "Type": "INTEGER", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "courses": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "title", "Type": "VARCHAR(150)", "Null": "NO", "Key": ""},
+            {"Field": "department_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "credits", "Type": "INTEGER", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "enrollments": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "student_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "course_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "semester", "Type": "VARCHAR(20)", "Null": "NO", "Key": ""},
+            {"Field": "grade_points", "Type": "DECIMAL(3, 2)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        }
+      },
+      "relationships": [
+        {"source_table": "students", "source_column": "department_id", "target_table": "departments", "target_column": "id"},
+        {"source_table": "courses", "source_column": "department_id", "target_table": "departments", "target_column": "id"},
+        {"source_table": "enrollments", "source_column": "student_id", "target_table": "students", "target_column": "id"},
+        {"source_table": "enrollments", "source_column": "course_id", "target_table": "courses", "target_column": "id"}
+      ]
+    },
+    "hospital": {
+      "db_type": "sqlite",
+      "tables": {
+        "doctors": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "name", "Type": "VARCHAR(120)", "Null": "NO", "Key": ""},
+            {"Field": "specialty", "Type": "VARCHAR(100)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "patients": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "name", "Type": "VARCHAR(120)", "Null": "NO", "Key": ""},
+            {"Field": "age", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "city", "Type": "VARCHAR(80)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "appointments": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "patient_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "doctor_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "visit_date", "Type": "DATE", "Null": "NO", "Key": ""},
+            {"Field": "fee", "Type": "DECIMAL(8, 2)", "Null": "NO", "Key": ""},
+            {"Field": "status", "Type": "VARCHAR(30)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        }
+      },
+      "relationships": [
+        {"source_table": "appointments", "source_column": "patient_id", "target_table": "patients", "target_column": "id"},
+        {"source_table": "appointments", "source_column": "doctor_id", "target_table": "doctors", "target_column": "id"}
+      ]
+    },
+    "library": {
+      "db_type": "sqlite",
+      "tables": {
+        "authors": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "name", "Type": "VARCHAR(120)", "Null": "NO", "Key": ""},
+            {"Field": "country", "Type": "VARCHAR(80)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "books": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "title", "Type": "VARCHAR(180)", "Null": "NO", "Key": ""},
+            {"Field": "author_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "published_year", "Type": "INTEGER", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "members": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "name", "Type": "VARCHAR(120)", "Null": "NO", "Key": ""},
+            {"Field": "membership_tier", "Type": "VARCHAR(30)", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        },
+        "loans": {
+          "columns": [
+            {"Field": "id", "Type": "INTEGER", "Null": "NO", "Key": "PRI"},
+            {"Field": "book_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "member_id", "Type": "INTEGER", "Null": "NO", "Key": ""},
+            {"Field": "loan_date", "Type": "DATE", "Null": "NO", "Key": ""},
+            {"Field": "returned", "Type": "BOOLEAN", "Null": "NO", "Key": ""}
+          ],
+          "primary_keys": ["id"]
+        }
+      },
+      "relationships": [
+        {"source_table": "books", "source_column": "author_id", "target_table": "authors", "target_column": "id"},
+        {"source_table": "loans", "source_column": "book_id", "target_table": "books", "target_column": "id"},
+        {"source_table": "loans", "source_column": "member_id", "target_table": "members", "target_column": "id"}
+      ]
+    }
+  },
+  "examples": [
+    {
+      "example_id": "train_uni_01",
+      "source_split": "train",
+      "db_id": "university",
+      "question": "List all student names and GPAs ordered from highest GPA to lowest.",
+      "sql": "SELECT name, gpa FROM students ORDER BY gpa DESC"
+    },
+    {
+      "example_id": "train_uni_02",
+      "source_split": "train",
+      "db_id": "university",
+      "question": "Count the number of students enrolled in 2025.",
+      "sql": "SELECT COUNT(*) FROM students WHERE enrollment_year = 2025"
+    },
+    {
+      "example_id": "train_uni_03",
+      "source_split": "train",
+      "db_id": "university",
+      "question": "Count distinct students who have at least one enrollment.",
+      "sql": "SELECT COUNT(DISTINCT student_id) FROM enrollments"
+    },
+    {
+      "example_id": "train_uni_04",
+      "source_split": "train",
+      "db_id": "university",
+      "question": "Show each course title along with its department name.",
+      "sql": "SELECT c.title, d.name AS department_name FROM courses c JOIN departments d ON c.department_id = d.id"
+    },
+    {
+      "example_id": "train_uni_05",
+      "source_split": "train",
+      "db_id": "university",
+      "question": "Find the average GPA and student count for each department name.",
+      "sql": "SELECT d.name, AVG(s.gpa) AS avg_gpa, COUNT(s.id) AS student_count FROM departments d JOIN students s ON d.id = s.department_id GROUP BY d.id, d.name"
+    },
+    {
+      "example_id": "train_uni_06",
+      "source_split": "train",
+      "db_id": "university",
+      "question": "List students who have enrolled in more than 2 courses.",
+      "sql": "SELECT s.name FROM students s JOIN enrollments e ON s.id = e.student_id GROUP BY s.id, s.name HAVING COUNT(e.id) > 2"
+    },
+    {
+      "example_id": "train_uni_07",
+      "source_split": "train",
+      "db_id": "university",
+      "question": "Find students whose GPA is above the average GPA of all students.",
+      "sql": "SELECT name, gpa FROM students WHERE gpa > (SELECT AVG(gpa) FROM students)"
+    },
+    {
+      "example_id": "train_uni_08",
+      "source_split": "train",
+      "db_id": "university",
+      "question": "Which students have never enrolled in any course?",
+      "sql": "SELECT name FROM students WHERE id NOT IN (SELECT DISTINCT student_id FROM enrollments)"
+    },
+    {
+      "example_id": "train_hosp_01",
+      "source_split": "train",
+      "db_id": "hospital",
+      "question": "Show the id, status, and fee of the top 3 appointments with the highest fee.",
+      "sql": "SELECT id, status, fee FROM appointments ORDER BY fee DESC LIMIT 3"
+    },
+    {
+      "example_id": "train_hosp_02",
+      "source_split": "train",
+      "db_id": "hospital",
+      "question": "Count total appointments and total fee revenue per appointment status.",
+      "sql": "SELECT status, COUNT(*) AS appointment_count, SUM(fee) AS total_revenue FROM appointments GROUP BY status"
+    },
+    {
+      "example_id": "train_hosp_03",
+      "source_split": "train",
+      "db_id": "hospital",
+      "question": "Calculate total appointment fees for each patient in Munich with completed visits.",
+      "sql": "SELECT p.name, SUM(a.fee) AS total_fee FROM patients p JOIN appointments a ON p.id = a.patient_id WHERE p.city = 'Munich' AND a.status = 'completed' GROUP BY p.id, p.name"
+    },
+    {
+      "example_id": "train_hosp_04",
+      "source_split": "train",
+      "db_id": "hospital",
+      "question": "Show the top 5 doctors by total appointment revenue across completed visits.",
+      "sql": "SELECT d.name, SUM(a.fee) AS revenue FROM doctors d JOIN appointments a ON d.id = a.doctor_id WHERE a.status = 'completed' GROUP BY d.id, d.name ORDER BY revenue DESC LIMIT 5"
+    },
+    {
+      "example_id": "train_hosp_05",
+      "source_split": "train",
+      "db_id": "hospital",
+      "question": "Find patients older than 50 who have had an appointment.",
+      "sql": "SELECT DISTINCT p.name, p.age FROM patients p JOIN appointments a ON p.id = a.patient_id WHERE p.age > 50"
+    },
+    {
+      "example_id": "train_hosp_06",
+      "source_split": "train",
+      "db_id": "hospital",
+      "question": "Find the patient who spent the highest cumulative fee on completed appointments.",
+      "sql": "SELECT p.name, SUM(a.fee) AS total_spent FROM patients p JOIN appointments a ON p.id = a.patient_id WHERE a.status = 'completed' GROUP BY p.id, p.name ORDER BY total_spent DESC LIMIT 1"
+    },
+    {
+      "example_id": "train_lib_01",
+      "source_split": "train",
+      "db_id": "library",
+      "question": "List book titles published before 2000.",
+      "sql": "SELECT title, published_year FROM books WHERE published_year < 2000"
+    },
+    {
+      "example_id": "train_lib_02",
+      "source_split": "train",
+      "db_id": "library",
+      "question": "Count total members with a premium membership tier.",
+      "sql": "SELECT COUNT(*) FROM members WHERE membership_tier = 'premium'"
+    },
+    {
+      "example_id": "train_lib_03",
+      "source_split": "train",
+      "db_id": "library",
+      "question": "Show each book title along with its author's name.",
+      "sql": "SELECT b.title, a.name AS author_name FROM books b JOIN authors a ON b.author_id = a.id"
+    },
+    {
+      "example_id": "train_lib_04",
+      "source_split": "train",
+      "db_id": "library",
+      "question": "Count the number of loans per author across non-returned books, ordered descending.",
+      "sql": "SELECT a.name, COUNT(l.id) AS active_loans FROM authors a JOIN books b ON a.id = b.author_id JOIN loans l ON b.id = l.book_id WHERE l.returned = 0 GROUP BY a.id, a.name ORDER BY active_loans DESC"
+    },
+    {
+      "example_id": "train_lib_05",
+      "source_split": "train",
+      "db_id": "library",
+      "question": "Which members have never borrowed a book?",
+      "sql": "SELECT name FROM members WHERE id NOT IN (SELECT DISTINCT member_id FROM loans)"
+    },
+    {
+      "example_id": "train_lib_06",
+      "source_split": "train",
+      "db_id": "library",
+      "question": "List members who borrowed more than 1 book.",
+      "sql": "SELECT m.name FROM members m JOIN loans l ON m.id = l.member_id GROUP BY m.id, m.name HAVING COUNT(l.id) > 1"
+    },
+    {
+      "example_id": "val_ecom_01",
+      "source_split": "val",
+      "db_id": "ecommerce",
+      "question": "List all product names and prices ordered from highest price to lowest.",
+      "sql": "SELECT name, price FROM products ORDER BY price DESC",
+      "order_sensitive": true
+    },
+    {
+      "example_id": "val_ecom_02",
+      "source_split": "val",
+      "db_id": "ecommerce",
+      "question": "Count the number of distinct customers who have placed an order.",
+      "sql": "SELECT COUNT(DISTINCT customer_id) FROM orders",
+      "order_sensitive": false
+    },
+    {
+      "example_id": "val_ecom_03",
+      "source_split": "val",
+      "db_id": "ecommerce",
+      "question": "Show the id, status, and total_amount of the top 3 orders by total_amount.",
+      "sql": "SELECT id, status, total_amount FROM orders ORDER BY total_amount DESC LIMIT 3",
+      "order_sensitive": true
+    },
+    {
+      "example_id": "val_ecom_04",
+      "source_split": "val",
+      "db_id": "ecommerce",
+      "question": "Return the first_name and last_name of customers who have never written a review.",
+      "sql": "SELECT first_name, last_name FROM customers WHERE id NOT IN (SELECT DISTINCT customer_id FROM reviews)",
+      "order_sensitive": false
+    },
+    {
+      "example_id": "test_ecom_01",
+      "source_split": "test",
+      "db_id": "ecommerce",
+      "question": "Count total customers from Germany.",
+      "sql": "SELECT COUNT(*) FROM customers WHERE country = 'Germany'",
+      "order_sensitive": false
+    },
+    {
+      "example_id": "test_ecom_02",
+      "source_split": "test",
+      "db_id": "ecommerce",
+      "question": "Count the total number of orders.",
+      "sql": "SELECT COUNT(*) FROM orders",
+      "order_sensitive": false
+    },
+    {
+      "example_id": "test_ecom_03",
+      "source_split": "test",
+      "db_id": "ecommerce",
+      "question": "Show each product name alongside its category name.",
+      "sql": "SELECT p.name, c.name AS category_name FROM products p JOIN categories c ON p.category_id = c.id",
+      "order_sensitive": false
+    },
+    {
+      "example_id": "test_ecom_04",
+      "source_split": "test",
+      "db_id": "ecommerce",
+      "question": "Calculate total order count and total revenue for each order status.",
+      "sql": "SELECT status, COUNT(*) AS order_count, SUM(total_amount) AS total_revenue FROM orders GROUP BY status",
+      "order_sensitive": false
+    },
+    {
+      "example_id": "test_ecom_05",
+      "source_split": "test",
+      "db_id": "ecommerce",
+      "question": "List the first_name and last_name of customers who have placed more than 1 order.",
+      "sql": "SELECT c.first_name, c.last_name FROM customers c JOIN orders o ON c.id = o.customer_id GROUP BY c.id, c.first_name, c.last_name HAVING COUNT(o.id) > 1",
+      "order_sensitive": false
+    },
+    {
+      "example_id": "test_ecom_06",
+      "source_split": "test",
+      "db_id": "ecommerce",
+      "question": "Return the name and price of products priced above the average price of all products.",
+      "sql": "SELECT name, price FROM products WHERE price > (SELECT AVG(price) FROM products)",
+      "order_sensitive": false
+    },
+    {
+      "example_id": "test_ecom_07",
+      "source_split": "test",
+      "db_id": "ecommerce",
+      "question": "Show the top 5 products by total revenue (quantity * unit_price) from delivered orders.",
+      "sql": "SELECT p.name, SUM(oi.quantity * oi.unit_price) AS revenue FROM order_items oi JOIN orders o ON oi.order_id = o.id JOIN products p ON oi.product_id = p.id WHERE o.status = 'delivered' GROUP BY p.id, p.name ORDER BY revenue DESC LIMIT 5",
+      "order_sensitive": true
+    },
+    {
+      "example_id": "test_ecom_08",
+      "source_split": "test",
+      "db_id": "ecommerce",
+      "question": "Find the customer (first_name, last_name, total_spent) with the highest cumulative spending on delivered orders.",
+      "sql": "SELECT c.first_name, c.last_name, SUM(o.total_amount) AS total_spent FROM customers c JOIN orders o ON c.id = o.customer_id WHERE o.status = 'delivered' GROUP BY c.id, c.first_name, c.last_name ORDER BY total_spent DESC LIMIT 1",
+      "order_sensitive": true
+    }
+  ]
+}

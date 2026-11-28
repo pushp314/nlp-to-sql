@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, ReactNode, useCallback } from 'react';
-import { DatabaseConnection, LocalModel, NLQuery, QueryResult } from '../types';
+import { DatabaseConnection, LocalModel, NLQuery, QueryResult, RetrievalMode } from '../types';
 
 type Tab = 'query' | 'orm' | 'diagram' | 'manage';
 export type InferenceMode = 'llm' | 'rule_based';
@@ -35,6 +35,8 @@ interface AppContextType {
   setSelectedModel: (model: string) => void;
   inferenceMode: InferenceMode;
   setInferenceMode: (mode: InferenceMode) => void;
+  retrievalMode: RetrievalMode;
+  setRetrievalMode: (mode: RetrievalMode) => void;
   autoRepair: boolean;
   setAutoRepair: (enabled: boolean) => void;
 }
@@ -58,6 +60,7 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
   const [ollamaAvailable, setOllamaAvailable] = useState<boolean>(false);
   const [selectedModel, setSelectedModel] = useState<string>('qwen2.5-coder:7b');
   const [inferenceMode, setInferenceMode] = useState<InferenceMode>('llm');
+  const [retrievalMode, setRetrievalMode] = useState<RetrievalMode>('hybrid');
   const [autoRepair, setAutoRepair] = useState<boolean>(true);
 
   const setActiveConnection = useCallback((connection: DatabaseConnection | null) => {
@@ -104,6 +107,8 @@ export const AppProvider: React.FC<{ children: ReactNode }> = ({ children }) => 
         setSelectedModel,
         inferenceMode,
         setInferenceMode,
+        retrievalMode,
+        setRetrievalMode,
         autoRepair,
         setAutoRepair,
       }}

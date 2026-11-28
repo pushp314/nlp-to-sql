@@ -1,10 +1,13 @@
 import datetime
 import decimal
 import sqlite3
+import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 import mysql.connector
 from mysql.connector import Error as MySQLError
 
+from .reward import classify_sql_error
 from .sql_validator import validate_sql
 
 
@@ -27,23 +30,34 @@ def _quote_ident(ident: str, db_type: str) -> str:
 
 
 class DatabaseIntrospector:
-    """Unified schema introspector and query executor for SQLite and MySQL."""
+    """
+    Unified schema introspector and query executor for SQLite and MySQL.
+    Supports read-only SQLite URI connections and bounded query timeouts.
+    """
 
     def __init__(self, connection_params: Dict[str, Any]):
         self.connection_params = connection_params
         self.db_type = (connection_params.get("db_type") or "mysql").lower()
+        self.read_only_mode = bool(connection_params.get("read_only", False))
+        self.query_timeout = float(connection_params.get("query_timeout", 2.0))
         self.connection = None
 
-    def connect(self) -> bool:
+    def connect(self, read_only: Optional[bool] = None) -> bool:
         """Establish connection to the target database."""
+        use_ro = self.read_only_mode if read_only is None else read_only
         try:
             if self.db_type == "sqlite":
                 db_path = self.connection_params.get("database", "")
                 if not db_path:
                     return False
-                self.connection = sqlite3.connect(db_path, timeout=10)
+                if use_ro:
+                    uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+                    self.connection = sqlite3.connect(uri, uri=True, timeout=self.query_timeout)
+                else:
+                    self.connection = sqlite3.connect(db_path, timeout=self.query_timeout)
                 self.connection.row_factory = sqlite3.Row
-                self.connection.execute("PRAGMA foreign_keys = ON;")
+                if not use_ro:
+                    self.connection.execute("PRAGMA foreign_keys = ON;")
                 return True
 
             self.connection = mysql.connector.connect(
@@ -52,7 +66,7 @@ class DatabaseIntrospector:
                 user=self.connection_params.get("username", ""),
                 password=self.connection_params.get("password", ""),
                 database=self.connection_params.get("database", ""),
-                connection_timeout=10,
+                connection_timeout=int(max(1, self.query_timeout)),
             )
             return True
         except (MySQLError, sqlite3.Error) as exc:
@@ -71,6 +85,21 @@ class DatabaseIntrospector:
                 self.connection.close()
         finally:
             self.connection = None
+
+    def _install_sqlite_timeout(self) -> None:
+        """Install an interrupt progress handler so runaway SQLite queries abort cleanly."""
+        if self.db_type != "sqlite" or self.connection is None or self.query_timeout <= 0:
+            return
+        deadline = time.monotonic() + self.query_timeout
+
+        def _check_timeout() -> int:
+            return 1 if time.monotonic() > deadline else 0
+
+        self.connection.set_progress_handler(_check_timeout, 5000)
+
+    def _clear_sqlite_timeout(self) -> None:
+        if self.db_type == "sqlite" and self.connection is not None:
+            self.connection.set_progress_handler(None, 0)
 
     def get_tables(self) -> List[str]:
         """Get list of user tables in the database."""
@@ -101,7 +130,6 @@ class DatabaseIntrospector:
             cursor.close()
             columns = []
             for row in rows:
-                # PRAGMA table_info: cid, name, type, notnull, dflt_value, pk
                 columns.append(
                     {
                         "Field": row[1],
@@ -160,7 +188,6 @@ class DatabaseIntrospector:
                 cursor = self.connection.cursor()
                 cursor.execute(f"PRAGMA foreign_key_list({quoted})")
                 for row in cursor.fetchall():
-                    # id, seq, table, from, to, on_update, on_delete, match
                     foreign_keys.append(
                         {
                             "source_table": table,
@@ -219,7 +246,7 @@ class DatabaseIntrospector:
 
     def get_database_schema(self, include_samples: bool = False) -> Dict[str, Any]:
         """Get complete database schema including tables, columns, FKs, and optional sample rows."""
-        if not self.connect():
+        if not self.connect(read_only=(self.db_type == "sqlite")):
             return {"error": f"Failed to connect to {self.db_type} database"}
 
         try:
@@ -295,10 +322,15 @@ class DatabaseIntrospector:
 
     def explain_query(self, sql_query: str) -> Dict[str, Any]:
         """Dry-run SQL via EXPLAIN to catch missing tables/columns without executing writes."""
-        if not self.connect():
-            return {"valid": False, "error": f"Failed to connect to {self.db_type} database"}
+        if not self.connect(read_only=(self.db_type == "sqlite")):
+            return {
+                "valid": False,
+                "error": f"Failed to connect to {self.db_type} database",
+                "error_category": "execution_error",
+            }
 
         try:
+            self._install_sqlite_timeout()
             cursor = self.connection.cursor()
             if self.db_type == "sqlite":
                 cursor.execute(f"EXPLAIN QUERY PLAN {sql_query}")
@@ -308,29 +340,47 @@ class DatabaseIntrospector:
             cursor.close()
             return {"valid": True}
         except (MySQLError, sqlite3.Error) as exc:
-            return {"valid": False, "error": str(exc)}
+            err = str(exc)
+            return {
+                "valid": False,
+                "error": err,
+                "error_category": classify_sql_error(err),
+            }
         finally:
+            self._clear_sqlite_timeout()
             self.disconnect()
 
-    def execute_query(self, sql_query: str, allow_mutations: bool = False) -> Dict[str, Any]:
+    def execute_query(
+        self,
+        sql_query: str,
+        allow_mutations: bool = False,
+        default_limit: int = 100,
+    ) -> Dict[str, Any]:
         """Validate SQL AST and execute safely against the connected database."""
         validation = validate_sql(
             sql_query=sql_query,
             db_type=self.db_type,
             allow_mutations=allow_mutations,
+            default_limit=default_limit,
         )
         if not validation.is_valid:
             return {
                 "error": validation.error,
+                "error_category": classify_sql_error(validation.error),
                 "validation": validation.to_dict(),
             }
 
         safe_sql = validation.sanitized_sql
+        use_ro = validation.is_read_only and (self.db_type == "sqlite")
 
-        if not self.connect():
-            return {"error": f"Failed to connect to {self.db_type} database"}
+        if not self.connect(read_only=use_ro):
+            return {
+                "error": f"Failed to connect to {self.db_type} database",
+                "error_category": "execution_error",
+            }
 
         try:
+            self._install_sqlite_timeout()
             if self.db_type == "sqlite":
                 cursor = self.connection.cursor()
                 cursor.execute(safe_sql)
@@ -348,6 +398,7 @@ class DatabaseIntrospector:
                         "columns": column_names,
                         "row_count": len(results),
                         "executed_sql": safe_sql,
+                        "error_category": "none",
                         "validation": validation.to_dict(),
                     }
 
@@ -358,6 +409,7 @@ class DatabaseIntrospector:
                     "affected_rows": affected_rows,
                     "message": f"Query executed successfully. {affected_rows} rows affected.",
                     "executed_sql": safe_sql,
+                    "error_category": "none",
                     "validation": validation.to_dict(),
                 }
 
@@ -376,6 +428,7 @@ class DatabaseIntrospector:
                     "columns": column_names,
                     "row_count": len(results),
                     "executed_sql": safe_sql,
+                    "error_category": "none",
                     "validation": validation.to_dict(),
                 }
 
@@ -386,14 +439,18 @@ class DatabaseIntrospector:
                 "affected_rows": affected_rows,
                 "message": f"Query executed successfully. {affected_rows} rows affected.",
                 "executed_sql": safe_sql,
+                "error_category": "none",
                 "validation": validation.to_dict(),
             }
 
         except (MySQLError, sqlite3.Error) as exc:
+            err = str(exc)
             return {
-                "error": str(exc),
+                "error": err,
+                "error_category": classify_sql_error(err),
                 "executed_sql": safe_sql,
                 "validation": validation.to_dict(),
             }
         finally:
+            self._clear_sqlite_timeout()
             self.disconnect()

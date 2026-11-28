@@ -45,6 +45,7 @@ def test_pipeline_execution_guided_self_repair():
         nl_query="Top 3 expensive products",
         mode="llm",
         model="qwen2.5-coder:7b",
+        retrieval_mode="zero_shot",
         auto_repair=True,
         max_retries=2,
     )

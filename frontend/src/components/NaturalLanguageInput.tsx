@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { Send, Lightbulb, Cpu, ShieldCheck, Wand2 } from 'lucide-react';
+import { Send, Lightbulb, Cpu, ShieldCheck, Wand2, BookOpen } from 'lucide-react';
 import { useAppContext } from '../context/AppContext';
 import { apiClient } from '../api/client';
+import { RetrievalMode } from '../types';
 
 export const NaturalLanguageInput: React.FC = () => {
   const {
@@ -19,6 +20,8 @@ export const NaturalLanguageInput: React.FC = () => {
     setSelectedModel,
     inferenceMode,
     setInferenceMode,
+    retrievalMode,
+    setRetrievalMode,
     autoRepair,
     setAutoRepair,
   } = useAppContext();
@@ -29,7 +32,7 @@ export const NaturalLanguageInput: React.FC = () => {
   const examples = [
     'Show the top 5 products by total revenue across delivered orders',
     'Calculate total spending per customer in Germany ordered from highest to lowest',
-    'What is the average review rating and review count for each product category?',
+    'Count distinct customers who have placed an order',
     'List customers who have placed more than one order along with their order count',
     'Show all products with stock quantity below 20 and their category name',
   ];
@@ -52,8 +55,10 @@ export const NaturalLanguageInput: React.FC = () => {
         connection_id: activeConnection.id,
         mode: inferenceMode,
         model: selectedModel,
+        retrieval_mode: inferenceMode === 'rule_based' ? 'zero_shot' : retrievalMode,
         auto_repair: autoRepair,
         use_schema_linking: true,
+        include_retrieval_details: true,
       });
 
       const meta = queryResponse.data;
@@ -61,7 +66,6 @@ export const NaturalLanguageInput: React.FC = () => {
       setLatestQueryMeta(meta);
       setQueryHistory(prev => [meta, ...prev]);
 
-      // Only auto-execute if enabled and SQL passed read-only AST validation
       if (autoExecute && meta.validation?.is_valid && meta.validation?.is_read_only) {
         try {
           const executeResponse = await apiClient.post('/queries/execute/', {
@@ -101,7 +105,7 @@ export const NaturalLanguageInput: React.FC = () => {
 
   return (
     <div>
-      {/* Local LLM & Pipeline Controls */}
+      {/* Local LLM & ADS Retrieval Controls */}
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3 bg-gray-50 p-3 rounded-md border border-gray-200">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1.5 text-sm">
@@ -133,6 +137,24 @@ export const NaturalLanguageInput: React.FC = () => {
             </select>
           </div>
 
+          {inferenceMode === 'llm' && (
+            <div className="flex items-center gap-1.5 text-sm">
+              <BookOpen className="h-4 w-4 text-indigo-600" />
+              <span className="font-medium text-gray-700">ADS Retrieval:</span>
+              <select
+                value={retrievalMode}
+                onChange={e => setRetrievalMode(e.target.value as RetrievalMode)}
+                className="text-sm border border-gray-300 rounded px-2 py-1 bg-white focus:ring-blue-500 focus:border-blue-500"
+              >
+                <option value="hybrid">Hybrid (AST + GNN)</option>
+                <option value="structure_only">Structure Only (AST pq-gram)</option>
+                <option value="graph_only">Graph Only (Contrastive GNN)</option>
+                <option value="random">Random Demonstrations</option>
+                <option value="zero_shot">Zero-Shot (No Demos)</option>
+              </select>
+            </div>
+          )}
+
           <span
             className={`inline-flex items-center px-2 py-0.5 rounded text-xs font-medium ${
               ollamaAvailable ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
@@ -151,7 +173,7 @@ export const NaturalLanguageInput: React.FC = () => {
               className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
             />
             <Wand2 className="h-3.5 w-3.5 text-purple-600" />
-            <span>Auto-Repair (EXPLAIN loop)</span>
+            <span>Bounded Repair</span>
           </label>
 
           <label className="inline-flex items-center gap-1.5 cursor-pointer">

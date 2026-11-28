@@ -46,7 +46,7 @@ class DatabaseConnection(models.Model):
 
 
 class Query(models.Model):
-    """Model to store natural language queries, generated SQL, and inference telemetry."""
+    """Model to store natural language queries, generated SQL, and ADS telemetry."""
 
     connection = models.ForeignKey(
         DatabaseConnection,
@@ -59,10 +59,16 @@ class Query(models.Model):
     sql_query = models.TextField()
     explanation = models.TextField(blank=True, default="")
     model_used = models.CharField(max_length=120, blank=True, default="rule_based")
+    retrieval_mode = models.CharField(max_length=40, blank=True, default="hybrid")
     linked_tables = models.JSONField(default=list, blank=True)
+    selected_examples = models.JSONField(default=list, blank=True)
     repair_attempts = models.IntegerField(default=0)
+    model_calls = models.IntegerField(default=0)
+    prompt_tokens = models.IntegerField(default=0)
     latency_ms = models.IntegerField(default=0)
     is_read_only = models.BooleanField(default=True)
+    error_category = models.CharField(max_length=40, blank=True, default="none")
+    stopping_reason = models.CharField(max_length=60, blank=True, default="valid_execution")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

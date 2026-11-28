@@ -5,10 +5,11 @@ from rest_framework.decorators import action, api_view
 from rest_framework.response import Response
 
 from .db_introspector import DatabaseIntrospector
+from .demo_index import DEFAULT_TOP_K, DEFAULT_W_GRAPH, DEFAULT_W_STRUCT
 from .llm_engine import OllamaClient
 from .mermaid_generator import MermaidGenerator
 from .models import DatabaseConnection, Query
-from .nlp_processor import NLToSQLPipeline
+from .nlp_processor import NLToSQLPipeline, get_default_demo_index
 from .orm_generator import ORMGenerator
 from .sample_db import ensure_sample_database
 from .serializers import DatabaseConnectionSerializer, QuerySerializer
@@ -41,13 +42,16 @@ def _get_cached_schema(db_connection: DatabaseConnection, include_samples: bool 
 
 @api_view(["GET"])
 def health_check(request):
-    """Service health and local LLM availability endpoint."""
+    """Service health, local LLM availability, and ADS GNN encoder status."""
     ollama = OllamaClient().list_models()
+    demo_index = get_default_demo_index()
     return Response(
         {
             "status": "ok",
             "ollama_available": ollama.get("available", False),
             "installed_models_count": len(ollama.get("models", [])),
+            "gnn_encoder_status": demo_index.encoder.status,
+            "indexed_train_examples": len(demo_index.records),
         }
     )
 
@@ -65,7 +69,7 @@ class QueryViewSet(viewsets.ModelViewSet):
     serializer_class = QuerySerializer
 
     def create(self, request, *args, **kwargs):
-        """Translate a natural language query into validated SQL using local LLM + RAG."""
+        """Translate a natural language query into validated SQL using ADS + local LLM."""
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
@@ -75,6 +79,11 @@ class QueryViewSet(viewsets.ModelViewSet):
         model_name = request.data.get("model")
         auto_repair = bool(request.data.get("auto_repair", True))
         use_schema_linking = bool(request.data.get("use_schema_linking", True))
+        retrieval_mode = request.data.get("retrieval_mode", "hybrid")
+        top_k = int(request.data.get("top_k", DEFAULT_TOP_K))
+        w_struct = float(request.data.get("w_struct", DEFAULT_W_STRUCT))
+        w_graph = float(request.data.get("w_graph", DEFAULT_W_GRAPH))
+        include_retrieval_details = bool(request.data.get("include_retrieval_details", False))
 
         introspector = None
         schema = None
@@ -101,6 +110,11 @@ class QueryViewSet(viewsets.ModelViewSet):
                 model=model_name,
                 use_schema_linking=use_schema_linking,
                 auto_repair=auto_repair,
+                retrieval_mode=retrieval_mode,
+                top_k=top_k,
+                w_struct=w_struct,
+                w_graph=w_graph,
+                verify_execution=True,
             )
         except httpx.HTTPError as exc:
             return Response(
@@ -115,16 +129,40 @@ class QueryViewSet(viewsets.ModelViewSet):
             sql_query=result.sql_query,
             explanation=result.explanation,
             model_used=result.model_used,
+            retrieval_mode=result.retrieval_mode,
             linked_tables=result.linked_tables,
+            selected_examples=result.selected_examples,
             repair_attempts=result.repair_attempts,
+            model_calls=result.model_calls,
+            prompt_tokens=result.prompt_tokens,
             latency_ms=result.latency_ms,
             is_read_only=result.validation.is_read_only,
+            error_category=result.error_category,
+            stopping_reason=result.stopping_reason,
         )
 
         payload = self.get_serializer(instance).data
         payload["reasoning"] = result.reasoning
         payload["validation"] = result.validation.to_dict()
         payload["attempt_trace"] = result.attempt_trace
+        payload["semantic_correctness"] = (
+            result.reward_info.semantic_correctness if result.reward_info else "unknown"
+        )
+
+        if include_retrieval_details:
+            payload["retrieval_details"] = {
+                "retrieval_mode": result.retrieval_mode,
+                "selected_examples": result.selected_examples,
+                "sketch_sql": result.sketch_sql,
+                "sketch_fallback_used": result.sketch_fallback_used,
+                "sketch_parse_error": result.sketch_parse_error,
+                "gnn_encoder_status": result.gnn_encoder_status,
+                "model_calls_breakdown": result.model_calls_breakdown,
+                "prompt_tokens": result.prompt_tokens,
+                "weights": {"w_struct": w_struct, "w_graph": w_graph, "top_k": top_k},
+                "reward_info": result.reward_info.to_dict() if result.reward_info else None,
+            }
+
         return Response(payload, status=status.HTTP_201_CREATED)
 
     @action(detail=False, methods=["post"])

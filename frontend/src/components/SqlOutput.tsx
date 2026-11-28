@@ -11,6 +11,8 @@ import {
   Layers,
   ChevronDown,
   ChevronUp,
+  BookOpen,
+  Activity,
 } from 'lucide-react';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { atomDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
@@ -30,6 +32,7 @@ export const SqlOutput: React.FC = () => {
   const [copied, setCopied] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [showTrace, setShowTrace] = useState(false);
+  const [showExamples, setShowExamples] = useState(false);
 
   const copyToClipboard = () => {
     navigator.clipboard.writeText(sqlResult);
@@ -71,7 +74,14 @@ export const SqlOutput: React.FC = () => {
     }
   };
 
-  const isReadOnly = latestQueryMeta?.validation?.is_read_only ?? latestQueryMeta?.is_read_only ?? true;
+  const isReadOnly =
+    latestQueryMeta?.validation?.is_read_only ?? latestQueryMeta?.is_read_only ?? true;
+  const selectedExamples =
+    latestQueryMeta?.retrieval_details?.selected_examples ??
+    latestQueryMeta?.selected_examples ??
+    [];
+  const retrievalModeLabel =
+    latestQueryMeta?.retrieval_details?.retrieval_mode ?? latestQueryMeta?.retrieval_mode;
 
   return (
     <div className="space-y-3">
@@ -83,7 +93,11 @@ export const SqlOutput: React.FC = () => {
               isReadOnly ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
             }`}
           >
-            {isReadOnly ? <ShieldCheck className="h-3.5 w-3.5" /> : <AlertTriangle className="h-3.5 w-3.5" />}
+            {isReadOnly ? (
+              <ShieldCheck className="h-3.5 w-3.5" />
+            ) : (
+              <AlertTriangle className="h-3.5 w-3.5" />
+            )}
             {isReadOnly ? 'AST Read-Only Verified' : 'Mutation Guard'}
           </span>
 
@@ -94,6 +108,20 @@ export const SqlOutput: React.FC = () => {
             </span>
           )}
 
+          {retrievalModeLabel && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-50 text-indigo-700 font-medium">
+              <BookOpen className="h-3.5 w-3.5" />
+              {retrievalModeLabel}
+            </span>
+          )}
+
+          {typeof latestQueryMeta.model_calls === 'number' && latestQueryMeta.model_calls > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-100 text-gray-700">
+              <Activity className="h-3.5 w-3.5" />
+              {latestQueryMeta.model_calls} calls ({latestQueryMeta.prompt_tokens || 0} tok)
+            </span>
+          )}
+
           {typeof latestQueryMeta.latency_ms === 'number' && (
             <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gray-100 text-gray-700">
               <Clock className="h-3.5 w-3.5" />
@@ -101,16 +129,23 @@ export const SqlOutput: React.FC = () => {
             </span>
           )}
 
-          {typeof latestQueryMeta.repair_attempts === 'number' && latestQueryMeta.repair_attempts > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-purple-100 text-purple-800 font-medium">
-              Self-repaired ({latestQueryMeta.repair_attempts}x)
+          {typeof latestQueryMeta.repair_attempts === 'number' &&
+            latestQueryMeta.repair_attempts > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-purple-100 text-purple-800 font-medium">
+                Repaired ({latestQueryMeta.repair_attempts}x)
+              </span>
+            )}
+
+          {latestQueryMeta.linked_tables && latestQueryMeta.linked_tables.length > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-sky-50 text-sky-700">
+              <Layers className="h-3.5 w-3.5" />
+              Tables: {latestQueryMeta.linked_tables.join(', ')}
             </span>
           )}
 
-          {latestQueryMeta.linked_tables && latestQueryMeta.linked_tables.length > 0 && (
-            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-indigo-50 text-indigo-700">
-              <Layers className="h-3.5 w-3.5" />
-              Tables: {latestQueryMeta.linked_tables.join(', ')}
+          {latestQueryMeta.semantic_correctness && (
+            <span className="inline-flex items-center gap-1 px-2 py-1 rounded bg-slate-100 text-slate-700">
+              Semantic correctness: {latestQueryMeta.semantic_correctness}
             </span>
           )}
         </div>
@@ -123,7 +158,9 @@ export const SqlOutput: React.FC = () => {
             type="button"
             onClick={() => setIsEditing(!isEditing)}
             className={`p-1.5 rounded-md ${
-              isEditing ? 'bg-amber-100 text-amber-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              isEditing
+                ? 'bg-amber-100 text-amber-700'
+                : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
             }`}
             title={isEditing ? 'Switch to Highlighted View' : 'Edit SQL before executing'}
           >
@@ -182,7 +219,7 @@ export const SqlOutput: React.FC = () => {
         )}
       </div>
 
-      {/* Explanation & Reasoning / Repair Trace */}
+      {/* Explanation */}
       {latestQueryMeta?.explanation && (
         <div className="bg-blue-50 border border-blue-100 rounded-md p-3 text-sm text-blue-900">
           <span className="font-semibold">Explanation: </span>
@@ -190,7 +227,75 @@ export const SqlOutput: React.FC = () => {
         </div>
       )}
 
-      {(latestQueryMeta?.reasoning || (latestQueryMeta?.attempt_trace && latestQueryMeta.attempt_trace.length > 1)) && (
+      {/* Expandable Selected Demonstrations View */}
+      {selectedExamples.length > 0 && (
+        <div className="border border-indigo-100 rounded-md bg-indigo-50/40 p-2.5">
+          <button
+            type="button"
+            onClick={() => setShowExamples(!showExamples)}
+            className="w-full flex items-center justify-between text-xs font-semibold text-indigo-800 hover:text-indigo-950"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <BookOpen className="h-4 w-4" />
+              Selected Worked Examples ({selectedExamples.length}) — Mode: {retrievalModeLabel}
+            </span>
+            {showExamples ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
+
+          {showExamples && (
+            <div className="mt-2.5 space-y-2 text-xs">
+              {latestQueryMeta?.retrieval_details?.sketch_sql && (
+                <div className="bg-white p-2 rounded border border-indigo-100 text-gray-700">
+                  <div className="font-semibold text-gray-900 mb-1">
+                    Preliminary SQL Sketch{' '}
+                    {latestQueryMeta.retrieval_details.sketch_fallback_used && (
+                      <span className="text-amber-700">(AST Fallback Used)</span>
+                    )}
+                    <span className="ml-2 font-normal text-gray-500">
+                      Encoder: {latestQueryMeta.retrieval_details.gnn_encoder_status}
+                    </span>
+                  </div>
+                  <pre className="font-mono text-gray-700 overflow-x-auto">
+                    {latestQueryMeta.retrieval_details.sketch_sql}
+                  </pre>
+                </div>
+              )}
+
+              {selectedExamples.map((ex, idx) => (
+                <div key={ex.example_id || idx} className="bg-white p-2.5 rounded border border-indigo-100">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                    <span className="font-semibold text-gray-900">
+                      #{idx + 1} {ex.example_id}{' '}
+                      <span className="font-normal text-gray-500">
+                        ({ex.db_id} · {ex.source_split})
+                      </span>
+                    </span>
+                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                      <span className="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800">
+                        AST: {ex.struct_score.toFixed(3)}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-800">
+                        GNN: {ex.graph_score.toFixed(3)}
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-900 font-semibold">
+                        Hybrid: {ex.hybrid_score.toFixed(3)}
+                      </span>
+                    </div>
+                  </div>
+                  <p className="text-gray-700 mb-1">{ex.question}</p>
+                  <pre className="font-mono text-[11px] text-gray-800 bg-gray-50 p-1.5 rounded overflow-x-auto">
+                    {ex.sql}
+                  </pre>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Reasoning & Repair Trace */}
+      {(latestQueryMeta?.reasoning ||
+        (latestQueryMeta?.attempt_trace && latestQueryMeta.attempt_trace.length > 1)) && (
         <div>
           <button
             type="button"
@@ -213,13 +318,17 @@ export const SqlOutput: React.FC = () => {
               )}
               {latestQueryMeta?.attempt_trace && latestQueryMeta.attempt_trace.length > 0 && (
                 <div>
-                  <p className="font-semibold text-gray-900 mb-1">AST & EXPLAIN Trace:</p>
+                  <p className="font-semibold text-gray-900 mb-1">
+                    AST & EXPLAIN Trace (stop: {latestQueryMeta.stopping_reason}):
+                  </p>
                   <ul className="space-y-1">
                     {latestQueryMeta.attempt_trace.map((step, i) => (
                       <li key={i} className="bg-white p-2 rounded border border-gray-200">
                         <span className="font-semibold">Attempt {step.attempt}:</span>{' '}
                         {step.error ? (
-                          <span className="text-red-600">{step.error}</span>
+                          <span className="text-red-600">
+                            [{step.error_category || 'error'}] {step.error}
+                          </span>
                         ) : (
                           <span className="text-emerald-700">Validated via AST & EXPLAIN</span>
                         )}

@@ -12,10 +12,16 @@ class QuerySerializer(serializers.ModelSerializer):
             "sql_query",
             "explanation",
             "model_used",
+            "retrieval_mode",
             "linked_tables",
+            "selected_examples",
             "repair_attempts",
+            "model_calls",
+            "prompt_tokens",
             "latency_ms",
             "is_read_only",
+            "error_category",
+            "stopping_reason",
             "created_at",
         ]
         read_only_fields = [
@@ -23,10 +29,16 @@ class QuerySerializer(serializers.ModelSerializer):
             "sql_query",
             "explanation",
             "model_used",
+            "retrieval_mode",
             "linked_tables",
+            "selected_examples",
             "repair_attempts",
+            "model_calls",
+            "prompt_tokens",
             "latency_ms",
             "is_read_only",
+            "error_category",
+            "stopping_reason",
             "created_at",
         ]
 
